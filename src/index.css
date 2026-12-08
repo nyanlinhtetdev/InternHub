@@ -1,0 +1,7 @@
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
