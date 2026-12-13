@@ -30,8 +30,17 @@ const screens = {
     "/profile",
   ],
 };
+const passwordRequirements = [
+  { label: "At least 8 characters", test: (value: string) => Array.from(value).length >= 8 },
+  { label: "Uppercase letter (A–Z)", test: (value: string) => /[A-Z]/.test(value) },
+  { label: "Lowercase letter (a–z)", test: (value: string) => /[a-z]/.test(value) },
+  { label: "Number (0–9)", test: (value: string) => /[0-9]/.test(value) },
+  { label: "Special character", test: (value: string) => /[\p{P}\p{S}]/u.test(value) },
+];
+
 function Password({ label, id }: { label: string; id: string }) {
   const [show, toggle] = useState(false);
+  const [value, setValue] = useState("");
   return (
     <div>
       <label htmlFor={id}>{label}</label>
@@ -43,7 +52,9 @@ function Password({ label, id }: { label: string; id: string }) {
           type={show ? "text" : "password"}
           autoComplete={id === "current" ? "current-password" : "new-password"}
           required
-          minLength={id === "current" ? 1 : 8}
+          minLength={1}
+          onChange={(event) => setValue(event.target.value)}
+          aria-describedby={id === "new" ? "password-requirements" : undefined}
           placeholder={
             id === "current" ? "Enter your password" : "At least 8 characters"
           }
@@ -57,6 +68,15 @@ function Password({ label, id }: { label: string; id: string }) {
           {show ? <EyeOff size={19} /> : <Eye size={19} />}
         </button>
       </div>
+      {id === "new" && (
+        <ul id="password-requirements" className="mt-2 space-y-1 text-xs font-normal" aria-label="Password requirements">
+          {passwordRequirements.map(({ label, test }) => (
+            <li key={label} className={test(value) ? "text-green-700" : "text-slate-500"}>
+              {test(value) ? "✓" : "○"} {label}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -94,6 +114,8 @@ export default function AccountForm({
         new TextEncoder().encode(read("new")).length > 72
       )
         return setError("Use a non-blank password of up to 72 bytes.");
+      if (!passwordRequirements.every(({ test }) => test(read("new"))))
+        return setError("Password must meet all five requirements.");
       if (read("new") !== read("repeat"))
         return setError("Passwords do not match.");
       if (change && read("current") === read("new"))

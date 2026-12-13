@@ -1,4 +1,5 @@
 const authService = require("../services/auth.service");
+const { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } = require("../config/password");
 
 // ==========================================
 // REGISTER USER OR EMPLOYER
@@ -53,10 +54,10 @@ const register = async (req, res) => {
     }
 
     // Validate password length
-    if (password.length < 8) {
+    if (!meetsPasswordRequirements(password)) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters",
+        message: PASSWORD_REQUIREMENTS,
       });
     }
 
