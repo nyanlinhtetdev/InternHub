@@ -1,0 +1,60 @@
+@layer components {
+  .ih-account {
+    min-height: 100dvh;
+    background: #f8fafc;
+    color: #0f172a;
+    font-family: "Segoe UI", Arial, sans-serif;
+    text-align: left;
+  }
+  .ih-account button {
+    cursor: pointer;
+  }
+  .ih-account :focus-visible {
+    outline: 3px solid #60a5fa;
+    outline-offset: 3px;
+  }
+  .ih-account .card {
+    border-radius: 16px;
+    background: white;
+    border: 1px solid #f1f5f9;
+    padding: clamp(20px, 5vw, 36px);
+    box-shadow: 0 14px 28px #cbd5e155;
+  }
+  .ih-account .field {
+    margin-top: 8px;
+    display: block;
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 12px 16px;
+    font-size: 1rem;
+    font-weight: 400;
+    color: #0f172a;
+  }
+  .ih-account .field:focus {
+    outline: 2px solid #3b82f6;
+    outline-offset: 0;
+  }
+  .ih-account .primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    background: #2563eb;
+    color: white;
+    font-weight: 600;
+    padding: 12px 20px;
+    box-shadow: 0 8px 14px #bfdbfe88;
+  }
+  .ih-account .primary:hover {
+    background: #1d4ed8;
+  }
+  .ih-account .link {
+    color: #2563eb;
+    font-weight: 600;
+  }
+  .ih-account .link:hover {
+    text-decoration: underline;
+  }
+}

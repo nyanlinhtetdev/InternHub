@@ -1,0 +1,236 @@
+const authService = require("../services/auth.service");
+
+// ==========================================
+// REGISTER USER OR EMPLOYER
+// ==========================================
+
+const register = async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      password,
+      role = "USER",
+      companyName,
+      companyAddress,
+      companyWebsite,
+      registrationNumber,
+    } = req.body || {};
+
+    // Validate required fields
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !password.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name, email and password are required",
+      });
+    }
+
+    // Allow only USER and EMPLOYER registration
+    if (!["USER", "EMPLOYER"].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid account type",
+      });
+    }
+
+    // Validate email
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid email address",
+      });
+    }
+
+    // Validate password length
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters",
+      });
+    }
+
+    if (Buffer.byteLength(password, "utf8") > 72) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must not exceed 72 bytes",
+      });
+    }
+
+    // Validate employer information
+    if (role === "EMPLOYER") {
+      const companyFields = [
+        companyName,
+        companyAddress,
+        companyWebsite,
+        registrationNumber,
+      ];
+
+      if (
+        companyFields.some(
+          (field) =>
+            typeof field !== "string" || !field.trim()
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "All company information is required",
+        });
+      }
+
+      // Validate company website or social media URL
+      try {
+        const url = new URL(companyWebsite.trim());
+
+        if (!["http:", "https:"].includes(url.protocol)) {
+          throw new Error("Invalid URL");
+        }
+      } catch {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid company website or social media URL",
+        });
+      }
+    }
+
+    // Create account
+    const user = await authService.registerUser({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+      role,
+
+      ...(role === "EMPLOYER" && {
+        companyName: companyName.trim(),
+        companyAddress: companyAddress.trim(),
+        companyWebsite: companyWebsite.trim(),
+        registrationNumber: registrationNumber.trim(),
+      }),
+    });
+
+    // Registration successful
+    return res.status(201).json({
+      success: true,
+      message:
+        role === "EMPLOYER"
+          ? "Employer registration successful. Pending admin approval."
+          : "Registration successful",
+      user,
+    });
+
+  } catch (error) {
+    // Duplicate account
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "Account information already exists",
+      });
+    }
+
+    console.error(
+      "Registration error:",
+      error.code || error.name
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// ==========================================
+// LOGIN USER OR EMPLOYER
+// ==========================================
+
+const login = async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+
+    // Validate required fields
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password are required",
+      });
+    }
+
+    // Validate password length
+    if (Buffer.byteLength(password, "utf8") > 72) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid password length",
+      });
+    }
+
+    // Normalize email
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Authenticate account
+    const result = await authService.loginUser({
+      email: normalizedEmail,
+      password,
+    });
+
+    // Invalid email or password
+    if (!result) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password",
+      });
+    }
+
+    // Login successful
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      token: result.token,
+      user: result.user,
+    });
+
+  } catch (error) {
+    console.error("Login error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// ==========================================
+// GET CURRENT USER
+// ==========================================
+
+const getMe = (req, res) => {
+  return res.status(200).json({
+    success: true,
+    message: "User information retrieved successfully",
+    user: req.user,
+  });
+};
+
+// ==========================================
+// EXPORT FUNCTIONS
+// ==========================================
+
+module.exports = {
+  register,
+  login,
+  getMe,
+};
