@@ -35,7 +35,7 @@ export function useAccountRoutes() {
         signOut={logout}
       />
     );
-  return (
+  const routes = (
     <Route element={<Layout />}>
       <Route
         path="/login"
@@ -118,4 +118,5 @@ export function useAccountRoutes() {
       ))}
     </Route>
   );
+  return { routes, session, logout };
 }

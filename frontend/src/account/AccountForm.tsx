@@ -138,7 +138,7 @@ export default function AccountForm({
         if (!response.token || response.user?.role !== role)
           throw new Error("Check the account type and try again.");
         onLogin?.({ token: response.token, user: response.user });
-        go(role === "USER" ? "/profile" : "/employer-status", {
+        go(role === "USER" ? "/internships" : "/employer-status", {
           replace: true,
         });
       } else if (session) {
@@ -343,3 +343,4 @@ export default function AccountForm({
     </main>
   );
 }
+

@@ -182,3 +182,14 @@ The planned stack is Vercel for the frontend, Render for Express and Neon for Po
 | Profile returns 403 | Confirm the signed-in role is USER. Employers use the employer status page. |
 | Login cannot reach the API | Check the health endpoint and the API base. A deployed frontend needs a public backend URL. |
 | Direct Vercel links return 404 | Configure an SPA fallback to `/index.html` in the frontend project. See [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite). |
+
+## Person 2 discovery module
+
+After P1 setup, run from backend: `npx prisma migrate deploy`, `npx prisma generate`. For a local test database only, run `node prisma/seed-discovery.js` (fictional listings), then `node --test test/discovery.test.js`.
+
+USER-authenticated GET /api/internships accepts title, location, workType (REMOTE/ONSITE), noExperienceRequired=true and page. GET /api/internships/:id returns approved or closed details with availability. Bookmark GET /api/bookmarks and PUT/DELETE /api/bookmarks/:id require a USER bearer token. Bookmark identity is the composite userId/internshipId.
+
+P4 must coordinate the initial Internship model and migration before merging its own listing management. P3 must implement application submission and enforce active eligibility server-side; curated roles can link directly to their original source. P5 must implement POST /api/reports accepting { internshipId, reason } and authenticated authorization. The frontend report form calls this proposed contract; success requires P5 to be integrated. These modules are not implemented by Person 2.
+
+
+CV uploads: authenticated USER accounts can upload one PDF (up to 5 MB) from their device. Files are stored under backend/uploads/cv, excluded from Git, and downloaded through an owner-only API. Deployments need persistent private storage; local uploads do not sync through Git.

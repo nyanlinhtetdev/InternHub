@@ -48,3 +48,18 @@ export async function request<T>(
     );
   return json as T;
 }
+
+export async function uploadCV(file: File, token: string) {
+  const res = await fetch(base + "/profile/cv", {method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/pdf"},body:file});
+  if (!res.ok) {
+    const data = await res.json().catch(()=>null);
+    throw new Error(data?.message || (res.status===413?"CV must be 5 MB or smaller":"Unable to upload CV"));
+  }
+}
+export async function downloadCV(token: string) {
+  const res = await fetch(base + "/profile/cv",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  if (!res.ok) throw new Error("Unable to download CV");
+  const url = URL.createObjectURL(await res.blob());
+  const link=document.createElement("a");link.href=url;link.download="CV.pdf";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

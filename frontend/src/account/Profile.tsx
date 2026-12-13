@@ -1,6 +1,6 @@
-import { ApiError, request } from "./api";
+import { ApiError, request, uploadCV, downloadCV } from "./api";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   GraduationCap,
   LogOut,
@@ -47,6 +47,12 @@ export default function Profile({
   edit: boolean;
 }) {
   const go = useNavigate();
+  const [params] = useSearchParams();
+  const section = params.get("section");
+  const visibleKeys = (Object.keys(labels) as (keyof typeof labels)[]).filter(key => !section || (section === "cv" ? key === "resume" : key === section));
+  const [uploaded,setUploaded] = useState(false);
+  const [cvFile,setCvFile] = useState<File|null>(null);
+  useEffect(()=>{let live=true;request<{uploaded:boolean}>("/profile/cv/status","GET",undefined,token).then(r=>{if(live)setUploaded(r.uploaded)}).catch(()=>{});return()=>{live=false}},[token]);
   const [s, set] = useState<Fields | null>(null);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -100,14 +106,18 @@ export default function Profile({
   return (
     <>
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto p-5 flex justify-between items-center">
+        <div className="max-w-5xl mx-auto p-5 flex flex-wrap gap-4 justify-between items-center">
           <Link
-            to="/profile"
+            to="/internships"
             className="flex gap-2 items-center font-bold text-xl"
           >
             <GraduationCap className="text-blue-600" />
             InternHub
           </Link>
+          <nav className="flex flex-wrap items-center gap-4 text-sm font-medium">
+            <Link className="text-blue-700" to="/internships">Find internships</Link>
+            <Link to="/saved">Saved internships</Link>
+          </nav>
           <button
             className="flex gap-2 items-center text-sm"
             onClick={() => {
@@ -125,7 +135,7 @@ export default function Profile({
           USER ACCOUNT
         </p>
         <h1 className="text-3xl font-bold mt-2 mb-6">
-          {edit ? "Edit profile" : "My profile"}
+          {edit ? section === "cv" ? "Add CV" : visibleKeys.length === 1 ? "Edit " + labels[visibleKeys[0]] : "Edit profile" : "My profile"}
         </h1>
         {edit ? (
           <form
@@ -134,32 +144,20 @@ export default function Profile({
               e.preventDefault();
               const data = new FormData(e.currentTarget);
               const updated = { ...s };
-              for (const key of Object.keys(labels) as (keyof typeof labels)[])
+              for (const key of visibleKeys)
                 updated[key] = String(data.get(key)).trim();
               wait(true);
               fail("");
               try {
-                const {
-                  photo,
-                  resume,
-                  skills,
-                  email: ignored,
-                  ...rest
-                } = updated;
-                await request(
-                  "/profile",
-                  "PUT",
-                  {
-                    ...rest,
-                    profileImage: photo,
-                    resumeUrl: resume,
-                    skills: skills
-                      .split(",")
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  },
-                  token,
-                );
+                if(cvFile) await uploadCV(cvFile,token);
+                const patch: Record<string, string | string[]> = {};
+                for (const key of visibleKeys) {
+                  if (key === "skills") patch.skills = updated.skills.split(",").map(value => value.trim()).filter(Boolean);
+                  else if (key === "photo") patch.profileImage = updated.photo;
+                  else if (key === "resume") patch.resumeUrl = updated.resume;
+                  else patch[key] = updated[key];
+                }
+                await request("/profile", "PUT", patch, token);
                 go("/profile", { state: { notice: "Profile saved." } });
               } catch (err) {
                 report(err);
@@ -168,7 +166,7 @@ export default function Profile({
               }
             }}
           >
-            {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
+            {visibleKeys.map((key) => (
               <label
                 key={key}
                 className={
@@ -202,6 +200,7 @@ export default function Profile({
                 )}
               </label>
             ))}
+            {visibleKeys.includes("resume") && <label className="sm:col-span-2 font-semibold text-sm">Upload CV from your computer (PDF, maximum 5 MB)<input type="file" accept=".pdf,application/pdf" className="field" onChange={e=>{const file=e.target.files?.[0];if(file && (!file.name.toLowerCase().endsWith(".pdf")||file.size>5*1024*1024)){fail("Choose a PDF up to 5 MB");e.target.value="";setCvFile(null);return;}fail("");setCvFile(file||null);}}/>{uploaded && <span className="text-slate-500">A CV is already uploaded. Choose a file to replace it.</span>}</label>}
             {error && (
               <p role="alert" className="text-red-700">
                 {error}
@@ -246,7 +245,7 @@ export default function Profile({
                   return (
                     <div className="flex gap-3" key={i}>
                       <Icon size={18} className="shrink-0 text-blue-600" />
-                      <span className="min-w-0">{v}</span>
+                      <span className="min-w-0">{i===1 ? <Link className="link" to="/edit-profile?section=phone">{s.phone || "Add phone number"}</Link> : v}</span>
                     </div>
                   );
                 })}
@@ -266,7 +265,7 @@ export default function Profile({
             <section className="card min-w-0 space-y-7">
               <h2 className="font-bold text-xl">About me</h2>
               <p className="whitespace-pre-line leading-7 text-slate-600">
-                {s.bio || "Tell us about your interests."}
+                {s.bio || <Link className="link" to="/edit-profile?section=bio">Add about me</Link>}
               </p>
               <h2 className="border-t border-slate-100 pt-6 font-bold text-xl">
                 Skills
@@ -285,11 +284,13 @@ export default function Profile({
                           {x}
                         </span>
                       ))
-                  : "No skills added yet"}
+                  : <Link className="link" to="/edit-profile?section=skills">Add skills</Link>}
               </div>
               <h2 className="border-t border-slate-100 pt-6 font-bold text-xl">
                 CV
               </h2>
+              {uploaded && <button className="link block" onClick={()=>downloadCV(token).catch(report)}>Download uploaded CV</button>}
+              {s.resume && <Link className="link block" to="/edit-profile?section=cv">Edit or replace CV</Link>}
               {/^https?:\/\//i.test(s.resume) ? (
                 <a
                   className="link flex gap-2"
@@ -301,15 +302,19 @@ export default function Profile({
                   Open CV
                 </a>
               ) : (
-                <Link className="link" to="/edit-profile">
-                  Add CV link
+                <Link className="link" to="/edit-profile?section=cv">
+                  {uploaded ? "Replace CV" : "Add CV"}
                 </Link>
               )}
             </section>
           </div>
         )}
+        {!edit && error && <p role="alert" className="text-red-700 mt-4">{error}</p>}
         <p className="text-center text-xs mt-7 text-slate-500">InternHub</p>
       </main>
     </>
   );
 }
+
+
+
