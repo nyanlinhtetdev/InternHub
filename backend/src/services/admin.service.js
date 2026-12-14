@@ -1,0 +1,446 @@
+const prisma = require("../config/prisma");
+
+const VERIFICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED"];
+const INTERNSHIP_STATUSES = [
+  "PENDING",
+  "APPROVED",
+  "CLOSED",
+  "REMOVED",
+  "REJECTED",
+];
+const WORK_TYPES = ["REMOTE", "ONSITE"];
+
+const INTERNSHIP_SELECT = {
+  id: true,
+  title: true,
+  companyName: true,
+  location: true,
+  workType: true,
+  noExperienceRequired: true,
+  description: true,
+  requirements: true,
+  sourceUrl: true,
+  deadline: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+};
+
+async function getDashboardStats() {
+  const [
+    totalUsers,
+    usersByRole,
+    totalEmployers,
+    employersByStatus,
+    totalInternships,
+    internshipsByStatus,
+    totalBookmarks,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.groupBy({
+      by: ["role"],
+      _count: { _all: true },
+    }),
+    prisma.employerProfile.count(),
+    prisma.employerProfile.groupBy({
+      by: ["verificationStatus"],
+      _count: { _all: true },
+    }),
+    prisma.internship.count(),
+    prisma.internship.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.bookmark.count(),
+  ]);
+
+  const roleCounts = { USER: 0, EMPLOYER: 0, ADMIN: 0 };
+  for (const row of usersByRole) {
+    roleCounts[row.role] = row._count._all;
+  }
+
+  const employerCounts = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+  for (const row of employersByStatus) {
+    employerCounts[row.verificationStatus] = row._count._all;
+  }
+
+  const internshipCounts = {
+    PENDING: 0,
+    APPROVED: 0,
+    CLOSED: 0,
+    REMOVED: 0,
+    REJECTED: 0,
+  };
+  for (const row of internshipsByStatus) {
+    internshipCounts[row.status] = row._count._all;
+  }
+
+  return {
+    users: {
+      total: totalUsers,
+      byRole: roleCounts,
+    },
+    employers: {
+      total: totalEmployers,
+      byVerificationStatus: employerCounts,
+    },
+    internships: {
+      total: totalInternships,
+      byStatus: internshipCounts,
+    },
+    bookmarks: {
+      total: totalBookmarks,
+    },
+  };
+}
+
+async function listEmployers({ verificationStatus } = {}) {
+  return prisma.employerProfile.findMany({
+    where: verificationStatus ? { verificationStatus } : undefined,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      userId: true,
+      companyName: true,
+      companyAddress: true,
+      companyWebsite: true,
+      registrationNumber: true,
+      verificationStatus: true,
+      createdAt: true,
+      updatedAt: true,
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          isActive: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+}
+
+async function setEmployerVerification(userId, verificationStatus) {
+  const existing = await prisma.employerProfile.findUnique({
+    where: { userId },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    return null;
+  }
+
+  return prisma.employerProfile.update({
+    where: { userId },
+    data: { verificationStatus },
+    select: {
+      id: true,
+      userId: true,
+      companyName: true,
+      companyAddress: true,
+      companyWebsite: true,
+      registrationNumber: true,
+      verificationStatus: true,
+      createdAt: true,
+      updatedAt: true,
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          isActive: true,
+        },
+      },
+    },
+  });
+}
+
+async function listInternships({ status } = {}) {
+  return prisma.internship.findMany({
+    where: status ? { status } : undefined,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: INTERNSHIP_SELECT,
+  });
+}
+
+async function getInternshipById(id) {
+  return prisma.internship.findUnique({
+    where: { id },
+    select: INTERNSHIP_SELECT,
+  });
+}
+
+async function updateInternshipStatus(id, status) {
+  return prisma.internship.update({
+    where: { id },
+    data: { status },
+    select: INTERNSHIP_SELECT,
+  });
+}
+
+function isValidHttpUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeText(value) {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function hasFeeIndicators(payload) {
+  const feeKeys = [
+    "applicationFee",
+    "recruitmentFee",
+    "fee",
+    "feeAmount",
+    "fees",
+    "chargesFee",
+    "isPaidToApply",
+    "paymentRequired",
+  ];
+
+  for (const key of feeKeys) {
+    if (Object.prototype.hasOwnProperty.call(payload, key)) {
+      const value = payload[key];
+      const enabled =
+        value === true ||
+        (typeof value === "number" && value > 0) ||
+        (typeof value === "string" && value.trim() && value.trim() !== "0");
+      if (enabled) return true;
+    }
+  }
+  return false;
+}
+
+function validateCuratedInternshipPayload(payload, now = new Date()) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, message: "Invalid request body" };
+  }
+
+  if (hasFeeIndicators(payload)) {
+    return {
+      ok: false,
+      message: "Recruitment or application fees are not allowed",
+    };
+  }
+
+  const requiredStrings = [
+    "title",
+    "companyName",
+    "location",
+    "description",
+    "requirements",
+    "sourceUrl",
+    "applicationLinkOrContact",
+    "deadline",
+  ];
+
+  for (const field of requiredStrings) {
+    if (typeof payload[field] !== "string" || !payload[field].trim()) {
+      return { ok: false, message: `${field} is required` };
+    }
+  }
+
+  if (!WORK_TYPES.includes(payload.workType)) {
+    return { ok: false, message: "workType must be REMOTE or ONSITE" };
+  }
+
+  if (typeof payload.noExperienceRequired !== "boolean") {
+    return {
+      ok: false,
+      message: "noExperienceRequired must be a boolean",
+    };
+  }
+
+  if (!isValidHttpUrl(payload.sourceUrl)) {
+    return { ok: false, message: "sourceUrl must be a valid http(s) URL" };
+  }
+
+  const applicationLinkOrContact = payload.applicationLinkOrContact.trim();
+  const isUrl = isValidHttpUrl(applicationLinkOrContact);
+  const isContact = applicationLinkOrContact.length >= 5;
+  if (!isUrl && !isContact) {
+    return {
+      ok: false,
+      message:
+        "applicationLinkOrContact must be a valid URL or contact information",
+    };
+  }
+
+  const deadline = new Date(payload.deadline);
+  if (Number.isNaN(deadline.getTime())) {
+    return { ok: false, message: "deadline must be a valid date" };
+  }
+  if (deadline <= now) {
+    return { ok: false, message: "deadline must be in the future" };
+  }
+
+  return {
+    ok: true,
+    data: {
+      title: payload.title.trim(),
+      companyName: payload.companyName.trim(),
+      location: payload.location.trim(),
+      workType: payload.workType,
+      noExperienceRequired: payload.noExperienceRequired,
+      description: payload.description.trim(),
+      requirements: payload.requirements.trim(),
+      sourceUrl: payload.sourceUrl.trim(),
+      applicationLinkOrContact,
+      deadline,
+    },
+  };
+}
+
+function matchesCuratedDuplicate(data, item) {
+  const title = normalizeText(data.title);
+  const companyName = normalizeText(data.companyName);
+  return (
+    normalizeText(item.title) === title &&
+    normalizeText(item.companyName) === companyName &&
+    item.sourceUrl === data.sourceUrl
+  );
+}
+
+async function findDuplicateCuratedInternship(data) {
+  const candidates = await prisma.internship.findMany({
+    where: {
+      sourceUrl: data.sourceUrl,
+    },
+    select: INTERNSHIP_SELECT,
+  });
+
+  return candidates.find((item) => matchesCuratedDuplicate(data, item)) || null;
+}
+
+async function createCuratedInternship(payload, now = new Date(), deps = {}) {
+  const validation = validateCuratedInternshipPayload(payload, now);
+  if (!validation.ok) {
+    return { ok: false, code: "VALIDATION_ERROR", message: validation.message };
+  }
+
+  const findDuplicate =
+    deps.findDuplicateCuratedInternship || findDuplicateCuratedInternship;
+  const duplicate = await findDuplicate(validation.data);
+  if (duplicate) {
+    return {
+      ok: false,
+      code: "DUPLICATE",
+      message: "A duplicate internship listing already exists",
+      internship: duplicate,
+    };
+  }
+
+  // Schema blocker: external application link/contact and curated ownership/provenance
+  // cannot be stored safely with the current Internship model. Do not invent fields.
+  return {
+    ok: false,
+    code: "SCHEMA_BLOCKED",
+    message:
+      "Curated internship cannot be stored safely with the current schema. Missing storable fields for application link/contact and ownership/provenance; shared schema contract required before creation.",
+  };
+}
+
+function evaluateInternshipModeration(internship, action, now = new Date()) {
+  if (!internship) {
+    return { ok: false, code: "NOT_FOUND" };
+  }
+
+  if (action === "APPROVE") {
+    if (internship.status !== "PENDING") {
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION",
+        message: "Only pending internships can be approved",
+        internship,
+      };
+    }
+
+    if (new Date(internship.deadline) <= now) {
+      return {
+        ok: false,
+        code: "EXPIRED",
+        message: "Expired internships cannot be approved",
+        internship,
+      };
+    }
+
+    // Publication safety: existing schema has no employer ownership/creator/provenance
+    // fields, so employer verification bypass cannot be ruled out. Block publication.
+    return {
+      ok: false,
+      code: "PUBLICATION_BLOCKED",
+      message:
+        "Internship approval is blocked until ownership and employer verification can be enforced by the shared schema/contract",
+      internship,
+    };
+  }
+
+  if (action === "REJECT") {
+    if (internship.status !== "PENDING") {
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION",
+        message: "Only pending internships can be rejected",
+        internship,
+      };
+    }
+
+    return { ok: true, nextStatus: "REJECTED" };
+  }
+
+  if (action === "CLOSE") {
+    if (internship.status !== "APPROVED") {
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION",
+        message: "Only approved internships can be closed",
+        internship,
+      };
+    }
+
+    return { ok: true, nextStatus: "CLOSED" };
+  }
+
+  return {
+    ok: false,
+    code: "INVALID_ACTION",
+    message: "Invalid moderation action",
+    internship,
+  };
+}
+
+async function moderateInternship(id, action, now = new Date()) {
+  const internship = await getInternshipById(id);
+  const decision = evaluateInternshipModeration(internship, action, now);
+
+  if (!decision.ok || !decision.nextStatus) {
+    return decision;
+  }
+
+  const updated = await updateInternshipStatus(id, decision.nextStatus);
+  return { ok: true, internship: updated };
+}
+
+module.exports = {
+  VERIFICATION_STATUSES,
+  INTERNSHIP_STATUSES,
+  WORK_TYPES,
+  getDashboardStats,
+  listEmployers,
+  setEmployerVerification,
+  listInternships,
+  evaluateInternshipModeration,
+  moderateInternship,
+  validateCuratedInternshipPayload,
+  matchesCuratedDuplicate,
+  createCuratedInternship,
+};

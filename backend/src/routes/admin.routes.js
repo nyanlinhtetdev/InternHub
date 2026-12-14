@@ -1,0 +1,22 @@
+const express = require("express");
+
+const adminController = require("../controllers/admin.controller");
+const { protect } = require("../middleware/auth.middleware");
+const { authorizeRoles } = require("../middleware/role.middleware");
+
+const router = express.Router();
+
+router.use(protect, authorizeRoles("ADMIN"));
+
+router.get("/stats", adminController.getDashboardStats);
+router.get("/employers", adminController.listEmployers);
+router.patch("/employers/:userId/approve", adminController.approveEmployer);
+router.patch("/employers/:userId/reject", adminController.rejectEmployer);
+
+router.get("/internships", adminController.listInternships);
+router.post("/internships", adminController.createCuratedInternship);
+router.patch("/internships/:id/approve", adminController.approveInternship);
+router.patch("/internships/:id/reject", adminController.rejectInternship);
+router.patch("/internships/:id/close", adminController.closeInternship);
+
+module.exports = router;
