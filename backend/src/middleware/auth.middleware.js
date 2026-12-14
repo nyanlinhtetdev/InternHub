@@ -1,19 +1,29 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
 
+// Protect authenticated routes
 const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
+    // Check authorization header
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
-        message: "Authentication required",
+        message: "Please sign in to continue.",
       });
     }
 
-    const token = authHeader.split(" ")[1];
+    const token = authHeader.slice(7).trim();
 
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to continue.",
+      });
+    }
+
+    // Verify JWT access token
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET,
@@ -22,42 +32,82 @@ const protect = async (req, res, next) => {
       }
     );
 
-    if (!Number.isInteger(decoded.userId)) {
+    // Validate token payload
+    if (
+      !Number.isInteger(decoded.userId) ||
+      typeof decoded.sessionId !== "string" ||
+      !decoded.sessionId ||
+      !Number.isInteger(decoded.exp)
+    ) {
       return res.status(401).json({
         success: false,
-        message: "Invalid token",
+        message: "Your session is no longer valid. Please sign in again.",
       });
     }
 
-    const user = await prisma.user.findUnique({
+    // Find an active session belonging to this user
+    const session = await prisma.session.findFirst({
       where: {
-        id: decoded.userId,
+        id: decoded.sessionId,
+        userId: decoded.userId,
+        revokedAt: null,
+        expiresAt: {
+          gt: new Date(),
+        },
       },
+
       select: {
         id: true,
-        name: true,
-        email: true,
-        role: true,
-        isActive: true,
+        expiresAt: true,
+
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            isActive: true,
+
+            employerProfile: {
+              select: {
+                companyName: true,
+                verificationStatus: true,
+              },
+            },
+          },
+        },
       },
     });
 
-    if (!user || !user.isActive) {
+    // Reject expired or revoked sessions
+    if (!session) {
       return res.status(401).json({
         success: false,
-        message: "Account unavailable",
+        message: "Your session has expired. Please sign in again.",
       });
     }
 
-    req.user = user;
+    // Reject inactive accounts
+    if (!session.user.isActive) {
+      return res.status(401).json({
+        success: false,
+        message: "Your account is currently unavailable.",
+      });
+    }
 
-    next();
+    // Attach authenticated user and session
+    req.user = session.user;
+    req.sessionId = session.id;
+
+    return next();
 
   } catch (error) {
+
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({
         success: false,
-        message: "Token expired",
+        code: "ACCESS_TOKEN_EXPIRED",
+        message: "Your session needs to be renewed.",
       });
     }
 
@@ -67,13 +117,15 @@ const protect = async (req, res, next) => {
     ) {
       return res.status(401).json({
         success: false,
-        message: "Invalid token",
+        message: "Please sign in again to continue.",
       });
     }
 
+    console.error("Authentication error:", error.name);
+
     return res.status(500).json({
       success: false,
-      message: "Internal server error",
+      message: "Unable to verify your session. Please try again.",
     });
   }
 };

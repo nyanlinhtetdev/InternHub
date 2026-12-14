@@ -1,30 +1,186 @@
-import { useState } from "react";
-import { Route, Link, Outlet, Navigate, useLocation } from "react-router-dom";
+﻿import AdminAccess from "./AdminAccess";
+import { useCallback, useEffect, useState } from "react";
+import { Route, Navigate, Link } from "react-router-dom";
+import { LoaderCircle, RefreshCw } from "lucide-react";
+
 import AccountForm from "./AccountForm";
 import Profile from "./Profile";
-import type { Session } from "./api";
-import "./account.css";
-function Layout() {
-  const { state } = useLocation();
-  return (
-    <div className="ih-account">
-      {typeof state?.notice === "string" && (
-        <p role="status" className="p-3 text-center text-blue-800 bg-blue-50">
-          {state.notice}
-        </p>
-      )}
-      <Outlet />
-    </div>
-  );
-}
+import EmployerStatus from "./EmployerStatus";
+
+
+import Layout from "./AccountLayout";
+
+import {
+  restoreSession,
+  onSessionChange,
+  logoutUser,
+  type Session,
+} from "./api";
+
 export function useAccountRoutes() {
   const [session, set] = useState<Session | null>(null);
-  const logout = () => set(null);
-  const login = <Navigate replace to="/login" />;
+
+  const [loading, setLoading] = useState(true);
+
+  const [restoreError, setRestoreError] = useState(false);
+
+  const [retry, setRetry] = useState(0);
+
+  const [signingOut, setSigningOut] = useState(false);
+
+  const [logoutError, setLogoutError] = useState(false);
+
+  // Listen for automatic session updates
+  useEffect(() => {
+    const unsubscribe = onSessionChange((updatedSession) => {
+      set(updatedSession);
+      setRestoreError(false);
+      setLogoutError(false);
+    });
+
+    return unsubscribe;
+  }, []);
+
+  // Restore the session when the application starts
+  useEffect(() => {
+    let active = true;
+
+    async function initializeSession() {
+      try {
+        const currentSession = await restoreSession();
+
+        if (!active) return;
+
+        set(currentSession);
+        setRestoreError(false);
+
+      } catch {
+        if (!active) return;
+
+        setRestoreError(true);
+
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void initializeSession();
+
+    return () => {
+      active = false;
+    };
+  }, [retry]);
+
+  // Retry session restoration
+  function retrySession() {
+    setLoading(true);
+    setRestoreError(false);
+    setRetry((previous) => previous + 1);
+  }
+
+  // Store a successful login
+  const handleLogin = useCallback((userSession: Session) => {
+    set(userSession);
+    setRestoreError(false);
+    setLogoutError(false);
+  }, []);
+
+  // Clear local session after password change
+  const clearLocalSession = useCallback(() => {
+    set(null);
+    setRestoreError(false);
+    setLogoutError(false);
+    setSigningOut(false);
+  }, []);
+
+  // Revoke the current session
+  const logout = useCallback(async () => {
+    if (!session) return;
+
+    setSigningOut(true);
+    setLogoutError(false);
+
+    try {
+      await logoutUser(session.token);
+
+      set(null);
+
+    } catch {
+      setLogoutError(true);
+
+    } finally {
+      setSigningOut(false);
+    }
+  }, [session]);
+
   const employer = session?.user.role === "EMPLOYER";
+  const admin = session?.user.role === "ADMIN";
+
+  const login = <Navigate replace to="/login" />;
+
+  // Session loading screen
+  const loadingScreen = (
+    <main className="min-h-dvh grid place-items-center bg-slate-50 px-4">
+      <div className="text-center">
+
+        <LoaderCircle
+          size={38}
+          className="mx-auto animate-spin text-blue-600"
+        />
+
+        <h2 className="mt-4 text-xl font-bold text-slate-900">
+          InternHub
+        </h2>
+
+        <p
+          role="status"
+          className="mt-2 text-sm text-slate-500"
+        >
+          {signingOut
+            ? "Signing out..."
+            : "Loading your account..."}
+        </p>
+
+      </div>
+    </main>
+  );
+
+  // Session connection error
+  const errorScreen = (
+    <main className="min-h-dvh grid place-items-center bg-slate-50 px-4">
+      <section className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-sm">
+
+        <h1 className="text-xl font-bold text-slate-900">
+          {logoutError
+            ? "Unable to sign out"
+            : "Unable to load your account"}
+        </h1>
+
+        <p role="alert" className="mt-3 text-sm text-slate-500">
+          Please check your connection and try again.
+        </p>
+
+        <button
+          type="button"
+          onClick={logoutError ? logout : retrySession}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
+        >
+          <RefreshCw size={17} />
+          Try again
+        </button>
+
+      </section>
+    </main>
+  );
+
+  // Protect user profile pages
   const profile = (edit: boolean) =>
     !session ? (
       login
+    ) : admin ? (
+      <Navigate replace to="/admin" />
     ) : employer ? (
       <Navigate replace to="/employer-status" />
     ) : (
@@ -35,18 +191,162 @@ export function useAccountRoutes() {
         signOut={logout}
       />
     );
+
+  const accountHome = admin
+    ? "/admin"
+    : employer
+      ? "/employer-status"
+      : "/internships";
+
   const routes = (
-    <Route element={<Layout />}>
+    <Route
+      element={
+        loading || signingOut
+          ? loadingScreen
+          : restoreError || logoutError
+            ? errorScreen
+            : <Layout />
+      }
+    >
+
+      {/* Login */}
       <Route
         path="/login"
-        element={<AccountForm key="login" mode="login" onLogin={set} />}
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <AccountForm
+              key="login"
+              mode="login"
+              onLogin={handleLogin}
+            />
+          )
+        }
       />
+
+{/* Registration Account Selection */}
       <Route
         path="/register"
-        element={<AccountForm key="register" mode="register" />}
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <main className="grid min-h-dvh place-items-center bg-slate-50 px-4 py-10">
+
+              <section className="card w-full max-w-md text-center">
+
+                <p className="mb-3 text-sm font-semibold text-blue-600">
+                  InternHub
+                </p>
+
+                <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                  Create account
+                </h1>
+
+                <p className="mt-3 text-sm text-slate-500">
+                  How would you like to use InternHub?
+                </p>
+
+                <div className="mt-8 space-y-4">
+
+                  <Link
+                    to="/register/job-seeker"
+                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-blue-500 hover:bg-blue-50"
+                  >
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Find internships
+                    </h2>
+
+                    <p className="mt-1 text-sm leading-6 text-slate-500">
+                      Explore opportunities and build your career.
+                    </p>
+                  </Link>
+
+                  <Link
+                    to="/register/organization"
+                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-blue-500 hover:bg-blue-50"
+                  >
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Hire interns
+                    </h2>
+
+                    <p className="mt-1 text-sm leading-6 text-slate-500">
+                      Find talented interns for your organization.
+                    </p>
+                  </Link>
+
+                </div>
+
+                <p className="mt-8 text-sm text-slate-500">
+                  Already have an account?{" "}
+                  <Link className="link" to="/login">
+                    Sign in
+                  </Link>
+                </p>
+
+              </section>
+
+            </main>
+          )
+        }
       />
-      <Route path="/profile" element={profile(false)} />
-      <Route path="/edit-profile" element={profile(true)} />
+
+      {/* Job Seeker Registration */}
+      <Route
+        path="/register/job-seeker"
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <AccountForm
+              key="job-seeker"
+              mode="register"
+            />
+          )
+        }
+      />
+
+      {/* Employer Registration */}
+      <Route
+        path="/register/organization"
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <AccountForm
+              key="organization"
+              mode="register"
+            />
+          )
+        }
+      />
+
+            {/* Forgot Password */}
+      <Route
+        path="/forgot-password"
+        element={login}
+      />
+
+      {/* Reset Password */}
+      <Route
+        path="/reset-password"
+        element={login}
+      />
+
+      {/* User Profile */}
+      <Route
+        path="/profile"
+        element={profile(false)}
+      />
+
+      {/* Edit Profile */}
+      <Route
+        path="/edit-profile"
+        element={profile(true)}
+      />
+
+      {/* Change Password */}
       <Route
         path="/change-password"
         element={
@@ -55,68 +355,55 @@ export function useAccountRoutes() {
               key="change"
               mode="change"
               session={session}
-              signOut={logout}
+              signOut={clearLocalSession}
             />
           ) : (
             login
           )
         }
       />
+
+      {/* Administrator Account */}
+      <Route
+        path="/admin"
+        element={
+          !session ? (
+            login
+          ) : admin ? (
+            <AdminAccess
+              user={session.user}
+              signOut={logout}
+            />
+          ) : (
+            <Navigate replace to={accountHome} />
+          )
+        }
+      />
+
+      {/* Employer Account */}
       <Route
         path="/employer-status"
         element={
           !session ? (
             login
           ) : !employer ? (
-            <Navigate replace to="/profile" />
+            <Navigate replace to={accountHome} />
           ) : (
-            <main className="grid min-h-dvh place-items-center p-4">
-              <section className="card max-w-md w-full space-y-5">
-                <p className="text-blue-600 font-semibold">
-                  InternHub · Employer
-                </p>
-                <h1 className="text-2xl font-bold">
-                  {session.user.employerProfile?.companyName ||
-                    session.user.name}
-                </h1>
-                <p className="break-all">{session.user.email}</p>
-                <p className="rounded-xl bg-slate-100 p-4">
-                  Verification at sign-in:{" "}
-                  <strong>
-                    {session.user.employerProfile?.verificationStatus ||
-                      "Unavailable"}
-                  </strong>
-                </p>
-                <Link className="link block" to="/change-password">
-                  Change password
-                </Link>
-                <Link
-                  className="primary"
-                  to="/login"
-                  state={{ kind: "Employer" }}
-                  onClick={logout}
-                >
-                  Sign out
-                </Link>
-              </section>
-            </main>
+            <EmployerStatus
+              user={session.user}
+              signOut={logout}
+            />
           )
         }
       />
-      {["/forgot-password", "/reset-password"].map((path) => (
-        <Route
-          key={path}
-          path={path}
-          element={
-            <Navigate
-              replace
-              to="/login"
-              state={{ notice: "Password recovery is not available yet." }}
-            />
-          }
-        />
-      ))}
+
     </Route>
   );
-  return { routes, session, logout };
+
+  return {
+    routes,
+    session,
+    logout,
+    loading,
+  };
 }

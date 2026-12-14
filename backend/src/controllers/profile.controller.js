@@ -221,9 +221,20 @@ const changePassword = async (req, res) => {
       });
     }
 
+    // Clear the session cookie after changing the password
+    res.clearCookie("internhub_session", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+    });
+
+    // Prevent caching authentication responses
+    res.set("Cache-Control", "no-store");
+
     return res.status(200).json({
       success: true,
-      message: "Password changed successfully",
+      message: "Your password has been changed. Please sign in again.",
     });
 
   } catch (error) {

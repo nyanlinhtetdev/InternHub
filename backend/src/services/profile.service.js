@@ -70,19 +70,22 @@ const changePassword = async (
   currentPassword,
   newPassword
 ) => {
+  // Retrieve the current account
   const user = await prisma.user.findUnique({
     where: {
       id: userId,
     },
     select: {
       passwordHash: true,
+      isActive: true,
     },
   });
 
-  if (!user) {
+  if (!user || !user.isActive) {
     return false;
   }
 
+  // Verify the current password
   const isMatch = await bcrypt.compare(
     currentPassword,
     user.passwordHash
@@ -92,22 +95,44 @@ const changePassword = async (
     return false;
   }
 
-  const passwordHash = await bcrypt.hash(newPassword, 12);
+  // Hash the new password
+  const passwordHash = await bcrypt.hash(
+    newPassword,
+    12
+  );
 
-  const result = await prisma.user.updateMany({
-    where: {
-      id: userId,
-      passwordHash: user.passwordHash,
-      isActive: true,
-    },
-    data: {
-      passwordHash,
-    },
+  // Update password and revoke existing sessions
+  return prisma.$transaction(async (tx) => {
+
+    const result = await tx.user.updateMany({
+      where: {
+        id: userId,
+        passwordHash: user.passwordHash,
+        isActive: true,
+      },
+      data: {
+        passwordHash,
+      },
+    });
+
+    if (result.count !== 1) {
+      return false;
+    }
+
+    // Revoke all existing sessions for this account
+    await tx.session.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+
+    return true;
   });
-
-  return result.count === 1;
 };
-
 
 module.exports = {
   getProfile,

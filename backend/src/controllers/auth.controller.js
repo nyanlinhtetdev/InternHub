@@ -73,8 +73,18 @@ const register = async (req, res) => {
         companyName,
         companyAddress,
         companyWebsite,
-        registrationNumber,
       ];
+
+      // Registration number is optional
+      if (
+        registrationNumber != null &&
+        typeof registrationNumber !== "string"
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid company registration number",
+        });
+      }
 
       if (
         companyFields.some(
@@ -84,7 +94,7 @@ const register = async (req, res) => {
       ) {
         return res.status(400).json({
           success: false,
-          message: "All company information is required",
+          message: "Company name, address and website are required",
         });
       }
 
@@ -114,7 +124,7 @@ const register = async (req, res) => {
         companyName: companyName.trim(),
         companyAddress: companyAddress.trim(),
         companyWebsite: companyWebsite.trim(),
-        registrationNumber: registrationNumber.trim(),
+        registrationNumber: registrationNumber?.trim() || null,
       }),
     });
 
@@ -123,7 +133,7 @@ const register = async (req, res) => {
       success: true,
       message:
         role === "EMPLOYER"
-          ? "Employer registration successful. Pending admin approval."
+          ? "Your company registration has been submitted for review."
           : "Registration successful",
       user,
     });
@@ -195,6 +205,31 @@ const login = async (req, res) => {
       });
     }
 
+    // Validate session credentials
+    if (
+      typeof result.sessionToken !== "string" ||
+      !result.sessionToken ||
+      !(result.expiresAt instanceof Date) ||
+      !(result.expiresAt.getTime() > Date.now())
+    ) {
+      return res.status(500).json({
+        success: false,
+        message: "Unable to start your session. Please try again.",
+      });
+    }
+
+    // Set HTTP-only session cookie
+    res.cookie("internhub_session", result.sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      expires: result.expiresAt,
+      path: "/api/auth",
+    });
+
+    // Prevent caching authentication responses
+    res.set("Cache-Control", "no-store");
+
     // Login successful
     return res.status(200).json({
       success: true,
@@ -229,8 +264,97 @@ const getMe = (req, res) => {
 // EXPORT FUNCTIONS
 // ==========================================
 
+
+// Sign out and revoke the current session
+const logout = async (req, res) => {
+  try {
+    await authService.logoutUser(
+      req.user.id,
+      req.sessionId
+    );
+
+    // Clear the authentication cookie
+    res.clearCookie("internhub_session", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+    });
+
+    res.set("Cache-Control", "no-store");
+
+    return res.status(200).json({
+      success: true,
+      message: "You have been signed out successfully.",
+    });
+
+  } catch (error) {
+    console.error("Logout error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to sign out. Please try again.",
+    });
+  }
+};
+
+
+// Restore an existing authenticated session
+const restoreSession = async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+
+    // Read the HTTP-only session cookie
+    const sessionToken = req.cookies?.internhub_session;
+
+    if (!sessionToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to continue.",
+      });
+    }
+
+    // Validate the session
+    const result = await authService.restoreSession(
+      sessionToken
+    );
+
+    if (!result) {
+      res.clearCookie("internhub_session", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/api/auth",
+      });
+
+      return res.status(401).json({
+        success: false,
+        message: "Your session has expired. Please sign in again.",
+      });
+    }
+
+    // Return the new access token and account details
+    return res.status(200).json({
+      success: true,
+      message: "Session restored successfully.",
+      token: result.token,
+      user: result.user,
+    });
+
+  } catch (error) {
+    console.error("Session restore error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to restore your session. Please try again.",
+    });
+  }
+};
+
 module.exports = {
   register,
   login,
   getMe,
+  logout,
+  restoreSession,
 };

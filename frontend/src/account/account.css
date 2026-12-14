@@ -58,3 +58,26 @@
     text-decoration: underline;
   }
 }
+
+/* Mobile account navigation */
+@media (max-width: 639px) {
+
+  .ih-account header > div:has(> nav a[href="/saved"]) {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+
+  .ih-account header nav:has(a[href="/saved"]) {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ih-account header:has(nav a[href="/saved"]) :is(a, button) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+}

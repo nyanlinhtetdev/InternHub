@@ -1,3 +1,4 @@
+﻿import PasswordStrength from "./PasswordStrength";
 import { request, ApiError, type Session } from "./api";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -12,9 +13,9 @@ import {
 
 const screens = {
   login: [
-    "Welcome Back",
-    "Sign in to continue to InternHub",
-    "Sign In",
+    "Welcome back",
+    "Sign in to your InternHub account.",
+    "Sign in",
     "/profile",
   ],
   register: [
@@ -26,40 +27,70 @@ const screens = {
   change: [
     "Change password",
     "Choose a different password for your account.",
-    "Save password",
+    "Update password",
     "/profile",
   ],
 };
-function Password({ label, id }: { label: string; id: string }) {
+function Password({
+  label,
+  id,
+}: {
+  label: string;
+  id: string;
+}) {
   const [show, toggle] = useState(false);
+  const [value, setValue] = useState("");
+
   return (
     <div>
       <label htmlFor={id}>{label}</label>
+
       <div className="relative">
         <input
           id={id}
           name={id}
           className="field pr-14"
           type={show ? "text" : "password"}
-          autoComplete={id === "current" ? "current-password" : "new-password"}
+          autoComplete={
+            id === "current"
+              ? "current-password"
+              : "new-password"
+          }
           required
           minLength={id === "current" ? 1 : 8}
           placeholder={
-            id === "current" ? "Enter your password" : "At least 8 characters"
+            id === "current"
+              ? "Enter your password"
+              : "At least 8 characters"
+          }
+          onChange={
+            id === "new"
+              ? (e) => setValue(e.target.value)
+              : undefined
           }
         />
+
         <button
           type="button"
           aria-label={(show ? "Hide " : "Show ") + label}
           className="absolute inset-y-0 right-0 px-4 text-slate-500"
           onClick={() => toggle(!show)}
         >
-          {show ? <EyeOff size={19} /> : <Eye size={19} />}
+          {show ? (
+            <EyeOff size={19} />
+          ) : (
+            <Eye size={19} />
+          )}
         </button>
       </div>
+
+      {id === "new" && (
+        <PasswordStrength password={value} />
+      )}
     </div>
   );
 }
+
 export default function AccountForm({
   mode,
   onLogin,
@@ -72,9 +103,16 @@ export default function AccountForm({
   signOut?: () => void;
 }) {
   const location = useLocation();
-  const [kind, setKind] = useState(
-    location.state?.kind === "Employer" ? "Employer" : "User",
-  );
+  const registrationPath = location.pathname.replace(/\/+$/, "");
+
+  const kind =
+    mode === "register"
+      ? registrationPath === "/register/organization"
+        ? "Employer"
+        : "User"
+      : location.state?.kind === "Employer"
+        ? "Employer"
+        : "User";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const go = useNavigate();
@@ -116,7 +154,7 @@ export default function AccountForm({
                 companyName: read("company").trim(),
                 companyWebsite: read("website").trim(),
                 companyAddress: read("address").trim(),
-                registrationNumber: read("registration").trim(),
+                registrationNumber: read("registration").trim() || null,
               }
             : {}),
         });
@@ -126,7 +164,7 @@ export default function AccountForm({
             kind,
             notice:
               kind === "Employer"
-                ? "Company registered. Approval is pending. Please sign in."
+                ? "Account created. Sign in to check your company's verification status."
                 : "Account created. Please sign in.",
           },
         });
@@ -135,10 +173,16 @@ export default function AccountForm({
           email,
           password: read("current"),
         });
-        if (!response.token || response.user?.role !== role)
-          throw new Error("Check the account type and try again.");
+        if (!response.token || !["USER", "EMPLOYER", "ADMIN"].includes(response.user?.role))
+          throw new Error("We could not complete sign-in. Please try again.");
         onLogin?.({ token: response.token, user: response.user });
-        go(role === "USER" ? "/internships" : "/employer-status", {
+        go(
+          response.user.role === "ADMIN"
+            ? "/admin"
+            : response.user.role === "USER"
+              ? "/internships"
+              : "/employer-status",
+          {
           replace: true,
         });
       } else if (session) {
@@ -174,8 +218,7 @@ export default function AccountForm({
   }
   const Icon = change
     ? KeyRound
-    : kind === "Employer"
-      ? Building2
+    : signup && kind === "Employer" ? Building2
       : GraduationCap;
   return (
     <main className="min-h-dvh grid place-items-center px-4 py-9">
@@ -186,17 +229,16 @@ export default function AccountForm({
         <p className="text-sm font-semibold text-blue-600 mb-1">InternHub</p>
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         <p className="mt-2 mb-6 text-slate-500">
-          {change
-            ? caption
+          {(change || login) ? caption
             : kind === "Employer"
-              ? "Hire interns for your company"
+              ? "Find talented interns for your team"
               : "Find your next internship in Myanmar"}
         </p>
         <form
           onSubmit={submit}
           className="space-y-5 text-left text-sm font-semibold text-slate-700"
         >
-          {(login || signup) && (
+          {signup && (
             <fieldset>
               <legend className="sr-only">Account type</legend>
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
@@ -211,7 +253,11 @@ export default function AccountForm({
                         checked={kind === role}
                         value={role}
                         onChange={() => {
-                          setKind(role);
+                          go(
+                            role === "Employer"
+                              ? "/register/organization"
+                              : "/register/job-seeker"
+                          );
                           setError("");
                         }}
                       />
@@ -229,13 +275,12 @@ export default function AccountForm({
             <>
               {" "}
               {kind === "Employer" && (
-                <fieldset className="rounded-xl bg-blue-50 p-4 space-y-3">
+                <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
                   <legend className="text-blue-700">
-                    Company verification
+                    Company details
                   </legend>
                   <p className="font-normal">
-                    An admin must approve your company before you can post
-                    internships.
+                    You can post internships once your company is verified.
                   </p>
                   <label className="block">
                     Company name
@@ -261,11 +306,10 @@ export default function AccountForm({
                     <input className="field bg-white" name="address" required />
                   </label>
                   <label className="block">
-                    Registration number
+                    Company registration number (optional)
                     <input
                       className="field bg-white"
                       name="registration"
-                      required
                     />
                   </label>
                 </fieldset>
@@ -274,7 +318,7 @@ export default function AccountForm({
           )}
           {signup && (
             <label className="block">
-              {kind === "Employer" ? "Contact name" : "Full Name"}
+              {kind === "Employer" ? "Contact name" : "Full name"}
               <input
                 className="field"
                 name="name"
@@ -286,7 +330,7 @@ export default function AccountForm({
           )}
           {!change && (
             <label className="block">
-              {kind === "Employer" ? "Work email" : "Email Address"}
+              {signup && kind === "Employer" ? "Work email" : "Email address"}
               <input
                 className="field"
                 name="email"
@@ -309,20 +353,38 @@ export default function AccountForm({
               <Password label="Confirm password" id="repeat" />
             </>
           )}
+
+
           {error && (
             <p role="alert" className="text-red-700">
               {error}
             </p>
           )}
-          <button disabled={busy} className="primary w-full text-base">
-            {busy ? "Please wait…" : action}
+          <button disabled={busy} className="primary w-full text-base disabled:opacity-75 disabled:cursor-not-allowed transition">
+            {busy ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-5 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                />
+                <span role="status">
+                  {login
+                    ? "Signing in..."
+                    : signup
+                      ? "Creating account..."
+                      : "Updating password..."}
+                </span>
+              </>
+            ) : (
+              action
+            )}
           </button>
         </form>
         <p className="mt-7 text-sm text-slate-500">
           {login
             ? "Don't have an account? "
             : signup
-              ? "Already registered? "
+              ? "Already have an account? "
               : ""}
           <Link
             className="link"
@@ -332,15 +394,12 @@ export default function AccountForm({
             {login
               ? "Create account"
               : change
-                ? "Back to profile"
+                ? "Back to account"
                 : "Back to sign in"}
           </Link>
         </p>
-        <p className="mt-5 text-xs text-slate-500">
-          Refreshing this page signs you out.
-        </p>
+
       </section>
     </main>
   );
 }
-

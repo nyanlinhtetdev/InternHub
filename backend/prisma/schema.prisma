@@ -33,6 +33,8 @@ model User {
   bookmarks Bookmark[]
   studentProfile  StudentProfile?
   employerProfile EmployerProfile?
+  sessions Session[]
+  passwordResetToken PasswordResetToken?
 }
 
 model StudentProfile {
@@ -57,7 +59,7 @@ model EmployerProfile {
   companyName        String
   companyAddress     String
   companyWebsite     String
-  registrationNumber String
+  registrationNumber String?
 
   verificationStatus VerificationStatus @default(PENDING)
 
@@ -107,4 +109,35 @@ model Bookmark {
   internship Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
 
   @@id([userId, internshipId])
+}
+
+
+// Authentication Sessions
+model Session {
+  id        String    @id @default(uuid())
+  userId    Int
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+
+// Password Recovery
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    Int       @unique
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
