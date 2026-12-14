@@ -31,16 +31,17 @@ const screens = {
     "/profile",
   ],
 };
-function Password({
-  label,
-  id,
-}: {
-  label: string;
-  id: string;
-}) {
+const passwordRequirements = [
+  { label: "At least 8 characters", test: (value: string) => Array.from(value).length >= 8 },
+  { label: "Uppercase letter (A–Z)", test: (value: string) => /[A-Z]/.test(value) },
+  { label: "Lowercase letter (a–z)", test: (value: string) => /[a-z]/.test(value) },
+  { label: "Number (0–9)", test: (value: string) => /[0-9]/.test(value) },
+  { label: "Special character", test: (value: string) => /[\p{P}\p{S}]/u.test(value) },
+];
+
+function Password({ label, id }: { label: string; id: string }) {
   const [show, toggle] = useState(false);
   const [value, setValue] = useState("");
-
   return (
     <div>
       <label htmlFor={id}>{label}</label>
@@ -57,7 +58,8 @@ function Password({
               : "new-password"
           }
           required
-          minLength={id === "current" ? 1 : 8}
+          minLength={1}
+          aria-describedby={id === "new" ? "password-requirements" : undefined}
           placeholder={
             id === "current"
               ? "Enter your password"
@@ -85,7 +87,7 @@ function Password({
       </div>
 
       {id === "new" && (
-        <PasswordStrength password={value} />
+        <div id="password-requirements"><PasswordStrength password={value} /></div>
       )}
     </div>
   );
@@ -132,6 +134,8 @@ export default function AccountForm({
         new TextEncoder().encode(read("new")).length > 72
       )
         return setError("Use a non-blank password of up to 72 bytes.");
+      if (!passwordRequirements.every(({ test }) => test(read("new"))))
+        return setError("Password must meet all five requirements.");
       if (read("new") !== read("repeat"))
         return setError("Passwords do not match.");
       if (change && read("current") === read("new"))

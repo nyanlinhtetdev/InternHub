@@ -1,4 +1,5 @@
 const profileService = require("../services/profile.service");
+const { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } = require("../config/password");
 
 // Get Student Profile
 const getProfile = async (req, res) => {
@@ -174,10 +175,10 @@ const changePassword = async (req, res) => {
     }
 
     // Validate password length
-    if (newPassword.length < 8) {
+    if (!meetsPasswordRequirements(newPassword)) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 8 characters",
+        message: PASSWORD_REQUIREMENTS,
       });
     }
 

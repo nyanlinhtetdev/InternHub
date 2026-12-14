@@ -10,7 +10,7 @@ export default function PasswordStrength({
   const requirements = [
     {
       label: "At least 8 characters",
-      valid: password.length >= 8,
+      valid: Array.from(password).length >= 8,
     },
     {
       label: "Uppercase and lowercase letters",
@@ -24,7 +24,7 @@ export default function PasswordStrength({
     },
     {
       label: "Contains a special character",
-      valid: /[^\p{L}\p{N}\s]/u.test(password),
+      valid: /[\p{P}\p{S}]/u.test(password),
     },
   ];
 
@@ -38,7 +38,7 @@ export default function PasswordStrength({
     new TextEncoder().encode(password).length > 72;
 
   const score =
-    password.length < 8 || !password.trim()
+    Array.from(password).length < 8 || !password.trim()
       ? 1
       : Math.max(1, validCount);
 

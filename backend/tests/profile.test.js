@@ -36,6 +36,11 @@ before(async () => {
 
   fs.mkdirSync(path.join(root, "src/config"));
 
+  fs.copyFileSync(
+    path.join(__dirname, "../src/config/password.js"),
+    path.join(root, "src/config/password.js")
+  );
+
   fs.writeFileSync(
     path.join(root, "src/config/prisma.js"),
     `
