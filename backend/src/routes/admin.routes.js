@@ -19,4 +19,10 @@ router.patch("/internships/:id/approve", adminController.approveInternship);
 router.patch("/internships/:id/reject", adminController.rejectInternship);
 router.patch("/internships/:id/close", adminController.closeInternship);
 
+router.get("/reports", adminController.listReports);
+router.get("/reports/:id", adminController.getReportById);
+router.patch("/reports/:id/resolve", adminController.resolveReport);
+
+router.get("/moderation-logs", adminController.listModerationLogs);
+
 module.exports = router;

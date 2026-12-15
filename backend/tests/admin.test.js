@@ -24,6 +24,10 @@ function createResponse() {
   };
 }
 
+const NOW = new Date("2026-01-15T00:00:00.000Z");
+const FUTURE_DEADLINE = new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+const PAST_DEADLINE = new Date(NOW.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
 function validCuratedPayload(overrides = {}) {
   return {
     title: "Frontend Intern",
@@ -35,7 +39,7 @@ function validCuratedPayload(overrides = {}) {
     requirements: "Basic HTML/CSS knowledge.",
     sourceUrl: "https://example.com/jobs/frontend-intern",
     applicationLinkOrContact: "https://example.com/apply",
-    deadline: "2026-12-31T00:00:00.000Z",
+    deadline: FUTURE_DEADLINE,
     ...overrides,
   };
 }
@@ -137,9 +141,9 @@ for (const [name, handler] of [
 
 test("Internship moderation blocks approval when ownership/verification cannot be enforced", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "PENDING", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "PENDING", deadline: new Date(FUTURE_DEADLINE) },
     "APPROVE",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -148,9 +152,9 @@ test("Internship moderation blocks approval when ownership/verification cannot b
 
 test("Internship moderation blocks approving an expired internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "PENDING", deadline: new Date("2026-12-01T00:00:00Z") },
+    { status: "PENDING", deadline: new Date(PAST_DEADLINE) },
     "APPROVE",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -159,9 +163,9 @@ test("Internship moderation blocks approving an expired internship", () => {
 
 test("Internship moderation blocks approving a non-pending internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "CLOSED", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "CLOSED", deadline: new Date(FUTURE_DEADLINE) },
     "APPROVE",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -170,9 +174,9 @@ test("Internship moderation blocks approving a non-pending internship", () => {
 
 test("Internship moderation allows rejecting a pending internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "PENDING", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "PENDING", deadline: new Date(FUTURE_DEADLINE) },
     "REJECT",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, true);
@@ -181,9 +185,9 @@ test("Internship moderation allows rejecting a pending internship", () => {
 
 test("Internship moderation blocks rejecting a non-pending internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "APPROVED", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "APPROVED", deadline: new Date(FUTURE_DEADLINE) },
     "REJECT",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -192,9 +196,9 @@ test("Internship moderation blocks rejecting a non-pending internship", () => {
 
 test("Internship moderation allows closing an approved internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "APPROVED", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "APPROVED", deadline: new Date(FUTURE_DEADLINE) },
     "CLOSE",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, true);
@@ -203,9 +207,9 @@ test("Internship moderation allows closing an approved internship", () => {
 
 test("Internship moderation blocks closing a non-approved internship", () => {
   const result = adminService.evaluateInternshipModeration(
-    { status: "PENDING", deadline: new Date("2026-12-31T00:00:00Z") },
+    { status: "PENDING", deadline: new Date(FUTURE_DEADLINE) },
     "CLOSE",
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -215,7 +219,7 @@ test("Internship moderation blocks closing a non-approved internship", () => {
 test("Curated internship validation rejects missing source URL", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ sourceUrl: "" }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -225,7 +229,7 @@ test("Curated internship validation rejects missing source URL", () => {
 test("Curated internship validation rejects invalid source URL", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ sourceUrl: "not-a-url" }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -235,7 +239,7 @@ test("Curated internship validation rejects invalid source URL", () => {
 test("Curated internship validation rejects invalid deadline", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ deadline: "not-a-date" }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -244,8 +248,8 @@ test("Curated internship validation rejects invalid deadline", () => {
 
 test("Curated internship validation rejects expired deadline", () => {
   const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ deadline: "2026-12-01T00:00:00Z" }),
-    new Date("2026-12-15T00:00:00Z")
+    validCuratedPayload({ deadline: PAST_DEADLINE }),
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -255,7 +259,7 @@ test("Curated internship validation rejects expired deadline", () => {
 test("Curated internship validation rejects missing required fields", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ title: "   " }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -265,7 +269,7 @@ test("Curated internship validation rejects missing required fields", () => {
 test("Curated internship validation rejects invalid external application link/contact", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ applicationLinkOrContact: "x" }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -275,7 +279,7 @@ test("Curated internship validation rejects invalid external application link/co
 test("Curated internship validation rejects fee-related fields", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ applicationFee: 5000 }),
-    new Date("2026-12-15T00:00:00Z")
+    NOW
   );
 
   assert.equal(result.ok, false);
@@ -303,7 +307,7 @@ test("Curated internship duplicate detection matches normalized title/company/so
 test("Curated internship creation is blocked when required schema fields are missing", async () => {
   const result = await adminService.createCuratedInternship(
     validCuratedPayload(),
-    new Date("2026-12-15T00:00:00Z"),
+    NOW,
     { findDuplicateCuratedInternship: async () => null }
   );
 
@@ -315,7 +319,7 @@ test("Curated internship creation is blocked when required schema fields are mis
 test("Curated internship creation rejects duplicates before creation", async () => {
   const result = await adminService.createCuratedInternship(
     validCuratedPayload(),
-    new Date("2026-12-15T00:00:00Z"),
+    NOW,
     {
       findDuplicateCuratedInternship: async () => ({
         id: 99,
@@ -330,3 +334,73 @@ test("Curated internship creation rejects duplicates before creation", async () 
   assert.equal(result.code, "DUPLICATE");
   assert.equal(result.internship.id, 99);
 });
+
+test("Curated internship validation rejects unsupported URL scheme in applicationLinkOrContact", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ applicationLinkOrContact: "javascript:alert(1)" }),
+    NOW
+  );
+  assert.equal(result.ok, false);
+  assert.match(result.message, /safe http\(s\) url or valid contact/i);
+});
+
+test("Curated internship validation rejects ftp URL scheme in applicationLinkOrContact", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ applicationLinkOrContact: "ftp://example.com/apply" }),
+    NOW
+  );
+  assert.equal(result.ok, false);
+});
+
+test("Curated internship validation accepts https URL application link", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ applicationLinkOrContact: "https://example.com/apply" }),
+    NOW
+  );
+  assert.equal(result.ok, true);
+});
+
+test("Curated internship validation accepts email contact info", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ applicationLinkOrContact: "hr@example.com" }),
+    NOW
+  );
+  assert.equal(result.ok, true);
+});
+
+test("Curated internship validation rejects invalid plain contact input", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ applicationLinkOrContact: ":::::" }),
+    NOW
+  );
+  assert.equal(result.ok, false);
+});
+
+for (const [name, handler] of [
+  ["approve", adminController.approveEmployer],
+  ["reject", adminController.rejectEmployer],
+]) {
+  test(`Admin employer ${name} rejects boolean/array/non-integer IDs`, async () => {
+    for (const userId of ["true", "false", "1.2", "1e2", "0", "-1", "2147483648"]) {
+      const req = { params: { userId }, body: {} };
+      const res = createResponse();
+      await handler(req, res);
+      assert.equal(res.statusCode, 400, `expected 400 for ${userId}`);
+    }
+  });
+}
+
+for (const [name, handler] of [
+  ["approve", adminController.approveInternship],
+  ["reject", adminController.rejectInternship],
+  ["close", adminController.closeInternship],
+]) {
+  test(`Admin internship ${name} rejects non-integer/out-of-range IDs`, async () => {
+    for (const id of ["true", "1.1", "abc", "2147483648", "-5"]) {
+      const req = { params: { id }, body: {} };
+      const res = createResponse();
+      await handler(req, res);
+      assert.equal(res.statusCode, 400, `expected 400 for ${id}`);
+    }
+  });
+}

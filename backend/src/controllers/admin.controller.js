@@ -1,19 +1,24 @@
 const adminService = require("../services/admin.service");
+const reportService = require("../services/report.service");
+const moderationLogService = require("../services/moderationLog.service");
 
-function parseUserId(req) {
-  const userId = Number(req.params.userId);
-  if (!Number.isInteger(userId) || userId <= 0) {
+function parsePositiveIntParam(value) {
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
     return null;
   }
-  return userId;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 2147483647) {
+    return null;
+  }
+  return n;
+}
+
+function parseUserId(req) {
+  return parsePositiveIntParam(req.params.userId);
 }
 
 function parseInternshipId(req) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
-    return null;
-  }
-  return id;
+  return parsePositiveIntParam(req.params.id);
 }
 
 const getDashboardStats = async (req, res) => {
@@ -69,7 +74,31 @@ const listEmployers = async (req, res) => {
   }
 };
 
-const approveEmployer = async (req, res) => {
+function parseOptionalReason(req, res) {
+  const { reason } = req.body || {};
+  if (reason === undefined || reason === null || reason === "") {
+    return { ok: true, reason: null };
+  }
+  if (typeof reason !== "string") {
+    res.status(400).json({
+      success: false,
+      message: "Reason must be a string",
+    });
+    return { ok: false };
+  }
+  const trimmed = reason.trim();
+  if (!trimmed) return { ok: true, reason: null };
+  if (trimmed.length > 1000) {
+    res.status(400).json({
+      success: false,
+      message: "Reason must be 1000 characters or less",
+    });
+    return { ok: false };
+  }
+  return { ok: true, reason: trimmed };
+}
+
+const setEmployerVerificationHandler = (verificationStatus, successMessage) => async (req, res) => {
   try {
     const userId = parseUserId(req);
 
@@ -80,63 +109,49 @@ const approveEmployer = async (req, res) => {
       });
     }
 
-    const employer = await adminService.setEmployerVerification(
+    const reasonResult = parseOptionalReason(req, res);
+    if (!reasonResult.ok) return;
+
+    const result = await adminService.setEmployerVerification({
       userId,
-      "APPROVED"
-    );
-
-    if (!employer) {
-      return res.status(404).json({
-        success: false,
-        message: "Employer profile not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Employer approved successfully",
-      employer,
+      verificationStatus,
+      adminId: req.user.id,
+      reason: reasonResult.reason,
     });
-  } catch (error) {
-    console.error("Admin approve employer error:", error.name);
 
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
-  }
-};
+    if (!result.ok) {
+      if (result.code === "NOT_FOUND") {
+        return res.status(404).json({
+          success: false,
+          message: "Employer profile not found",
+        });
+      }
 
-const rejectEmployer = async (req, res) => {
-  try {
-    const userId = parseUserId(req);
+      if (result.code === "CONFLICT") {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: result.message,
+          employer: result.employer,
+        });
+      }
 
-    if (!userId) {
       return res.status(400).json({
         success: false,
-        message: "Invalid employer user ID",
-      });
-    }
-
-    const employer = await adminService.setEmployerVerification(
-      userId,
-      "REJECTED"
-    );
-
-    if (!employer) {
-      return res.status(404).json({
-        success: false,
-        message: "Employer profile not found",
+        message: "Unable to update employer verification",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Employer rejected successfully",
-      employer,
+      message: result.changed
+        ? successMessage
+        : `Employer is already ${verificationStatus.toLowerCase()}`,
+      employer: result.employer,
+      changed: result.changed,
     });
   } catch (error) {
-    console.error("Admin reject employer error:", error.name);
+    console.error("Admin employer verification error:", error.name);
 
     return res.status(500).json({
       success: false,
@@ -144,6 +159,16 @@ const rejectEmployer = async (req, res) => {
     });
   }
 };
+
+const approveEmployer = setEmployerVerificationHandler(
+  "APPROVED",
+  "Employer approved successfully"
+);
+
+const rejectEmployer = setEmployerVerificationHandler(
+  "REJECTED",
+  "Employer rejected successfully"
+);
 
 const listInternships = async (req, res) => {
   try {
@@ -188,7 +213,13 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
       });
     }
 
-    const result = await adminService.moderateInternship(id, action);
+    const reasonResult = parseOptionalReason(req, res);
+    if (!reasonResult.ok) return;
+
+    const result = await adminService.moderateInternship(id, action, {
+      adminId: req.user.id,
+      reason: reasonResult.reason,
+    });
 
     if (!result.ok) {
       if (result.code === "NOT_FOUND") {
@@ -312,6 +343,244 @@ const createCuratedInternship = async (req, res) => {
   }
 };
 
+function parseReportId(req) {
+  return parsePositiveIntParam(req.params.id);
+}
+
+const listReports = async (req, res) => {
+  try {
+    const { status, page = "1", pageSize = "10" } = req.query;
+
+    if (
+      status !== undefined &&
+      (typeof status !== "string" || !reportService.REPORT_STATUSES.includes(status))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid report status filter",
+      });
+    }
+
+    if (
+      typeof page !== "string" ||
+      !/^\d+$/.test(page) ||
+      Number(page) < 1 ||
+      Number(page) > 100000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page number",
+      });
+    }
+
+    if (
+      typeof pageSize !== "string" ||
+      !/^\d+$/.test(pageSize) ||
+      Number(pageSize) < 1 ||
+      Number(pageSize) > 50
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page size",
+      });
+    }
+
+    const result = await reportService.listReports({
+      status,
+      page: Number(page),
+      pageSize: Number(pageSize),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Reports retrieved successfully",
+      ...result,
+    });
+  } catch (error) {
+    console.error("Admin list reports error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+const getReportById = async (req, res) => {
+  try {
+    const id = parseReportId(req);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid report ID",
+      });
+    }
+
+    const report = await reportService.getReportById(id);
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Report not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Report retrieved successfully",
+      report,
+    });
+  } catch (error) {
+    console.error("Admin get report error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+const resolveReport = async (req, res) => {
+  try {
+    const reportId = parseReportId(req);
+    if (!reportId) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid report ID",
+      });
+    }
+
+    const { resolutionNote } = req.body || {};
+    if (typeof resolutionNote !== "string" || !resolutionNote.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Resolution details are required",
+      });
+    }
+
+    const normalizedNote = resolutionNote.trim();
+    if (normalizedNote.length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: "Resolution details must be 1000 characters or less",
+      });
+    }
+
+    const result = await reportService.resolveReport({
+      reportId,
+      adminId: req.user.id,
+      resolutionNote: normalizedNote,
+    });
+
+    if (!result.ok) {
+      if (result.code === "NOT_FOUND") {
+        return res.status(404).json({
+          success: false,
+          message: "Report not found",
+        });
+      }
+
+      if (result.code === "INVALID_TRANSITION") {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: "Only unresolved reports can be resolved",
+          report: result.report,
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        message: "Unable to resolve report",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Report resolved successfully",
+      report: result.report,
+    });
+  } catch (error) {
+    console.error("Admin resolve report error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+const listModerationLogs = async (req, res) => {
+  try {
+    const { actionType, targetType, page = "1", pageSize = "10" } = req.query;
+
+    if (
+      actionType !== undefined &&
+      (typeof actionType !== "string" ||
+        !moderationLogService.MODERATION_ACTION_TYPES.includes(actionType))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid moderation action type filter",
+      });
+    }
+
+    if (
+      targetType !== undefined &&
+      (typeof targetType !== "string" ||
+        !moderationLogService.MODERATION_TARGET_TYPES.includes(targetType))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid moderation target type filter",
+      });
+    }
+
+    if (
+      typeof page !== "string" ||
+      !/^\d+$/.test(page) ||
+      Number(page) < 1 ||
+      Number(page) > 100000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page number",
+      });
+    }
+
+    if (
+      typeof pageSize !== "string" ||
+      !/^\d+$/.test(pageSize) ||
+      Number(pageSize) < 1 ||
+      Number(pageSize) > 50
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page size",
+      });
+    }
+
+    const result = await moderationLogService.listModerationLogs({
+      actionType,
+      targetType,
+      page: Number(page),
+      pageSize: Number(pageSize),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Moderation logs retrieved successfully",
+      ...result,
+    });
+  } catch (error) {
+    console.error("Admin list moderation logs error:", error.name);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   listEmployers,
@@ -322,4 +591,8 @@ module.exports = {
   rejectInternship,
   closeInternship,
   createCuratedInternship,
+  listReports,
+  getReportById,
+  resolveReport,
+  listModerationLogs,
 };

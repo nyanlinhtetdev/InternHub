@@ -30,11 +30,14 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookmarks Bookmark[]
-  studentProfile  StudentProfile?
-  employerProfile EmployerProfile?
-  sessions Session[]
+  bookmarks          Bookmark[]
+  studentProfile     StudentProfile?
+  employerProfile    EmployerProfile?
+  sessions           Session[]
   passwordResetToken PasswordResetToken?
+  reports            Report[]        @relation("ReportReporter")
+  resolvedReports    Report[]        @relation("ReportResolvedBy")
+  moderationLogs     ModerationLog[] @relation("ModerationLogAdmin")
 }
 
 model StudentProfile {
@@ -83,20 +86,21 @@ enum WorkType {
 }
 
 model Internship {
-  id Int @id @default(autoincrement())
-  title String
-  companyName String
-  location String
-  workType WorkType
-  noExperienceRequired Boolean @default(false)
-  description String
-  requirements String
-  sourceUrl String?
-  deadline DateTime
-  status InternshipStatus @default(PENDING)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  bookmarks Bookmark[]
+  id                   Int              @id @default(autoincrement())
+  title                String
+  companyName          String
+  location             String
+  workType             WorkType
+  noExperienceRequired Boolean          @default(false)
+  description          String
+  requirements         String
+  sourceUrl            String?
+  deadline             DateTime
+  status               InternshipStatus @default(PENDING)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  bookmarks            Bookmark[]
+  reports              Report[]
 
   @@index([status, deadline])
 }
@@ -140,4 +144,67 @@ model PasswordResetToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+}
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  APPROVE_EMPLOYER
+  REJECT_EMPLOYER
+  APPROVE_INTERNSHIP
+  REJECT_INTERNSHIP
+  CLOSE_INTERNSHIP
+  CREATE_INTERNSHIP
+  RESOLVE_REPORT
+  DISMISS_REPORT
+}
+
+enum ModerationTargetType {
+  EMPLOYER
+  INTERNSHIP
+  REPORT
+}
+
+model Report {
+  id               Int          @id @default(autoincrement())
+  internshipId     Int
+  reporterId       Int
+  reason           String
+  status           ReportStatus @default(OPEN)
+  resolutionNote   String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  resolvedAt       DateTime?
+  resolvedByAdminId Int?
+
+  internship   Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  reporter     User       @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedByAdmin User?   @relation("ReportResolvedBy", fields: [resolvedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([internshipId])
+  @@index([reporterId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ModerationLog {
+  id             Int                  @id @default(autoincrement())
+  adminId        Int
+  actionType     ModerationActionType
+  targetType     ModerationTargetType
+  targetId       Int
+  previousStatus String?
+  newStatus      String?
+  reason         String?
+  createdAt      DateTime             @default(now())
+
+  admin User @relation("ModerationLogAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
 }

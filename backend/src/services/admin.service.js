@@ -26,7 +26,7 @@ const INTERNSHIP_SELECT = {
   updatedAt: true,
 };
 
-async function getDashboardStats() {
+async function getDashboardStats(now = new Date()) {
   const [
     totalUsers,
     usersByRole,
@@ -34,7 +34,10 @@ async function getDashboardStats() {
     employersByStatus,
     totalInternships,
     internshipsByStatus,
+    activeInternships,
     totalBookmarks,
+    totalReports,
+    reportsByStatus,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.groupBy({
@@ -51,7 +54,18 @@ async function getDashboardStats() {
       by: ["status"],
       _count: { _all: true },
     }),
+    prisma.internship.count({
+      where: {
+        status: "APPROVED",
+        deadline: { gt: now },
+      },
+    }),
     prisma.bookmark.count(),
+    prisma.report.count(),
+    prisma.report.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
   ]);
 
   const roleCounts = { USER: 0, EMPLOYER: 0, ADMIN: 0 };
@@ -75,6 +89,16 @@ async function getDashboardStats() {
     internshipCounts[row.status] = row._count._all;
   }
 
+  const reportCounts = {
+    OPEN: 0,
+    UNDER_REVIEW: 0,
+    RESOLVED: 0,
+    DISMISSED: 0,
+  };
+  for (const row of reportsByStatus) {
+    reportCounts[row.status] = row._count._all;
+  }
+
   return {
     users: {
       total: totalUsers,
@@ -86,10 +110,15 @@ async function getDashboardStats() {
     },
     internships: {
       total: totalInternships,
+      active: activeInternships,
       byStatus: internshipCounts,
     },
     bookmarks: {
       total: totalBookmarks,
+    },
+    reports: {
+      total: totalReports,
+      byStatus: reportCounts,
     },
   };
 }
@@ -122,39 +151,111 @@ async function listEmployers({ verificationStatus } = {}) {
   });
 }
 
-async function setEmployerVerification(userId, verificationStatus) {
-  const existing = await prisma.employerProfile.findUnique({
-    where: { userId },
-    select: { id: true },
-  });
-
-  if (!existing) {
-    return null;
-  }
-
-  return prisma.employerProfile.update({
-    where: { userId },
-    data: { verificationStatus },
+const EMPLOYER_SELECT = {
+  id: true,
+  userId: true,
+  companyName: true,
+  companyAddress: true,
+  companyWebsite: true,
+  registrationNumber: true,
+  verificationStatus: true,
+  createdAt: true,
+  updatedAt: true,
+  user: {
     select: {
       id: true,
-      userId: true,
-      companyName: true,
-      companyAddress: true,
-      companyWebsite: true,
-      registrationNumber: true,
-      verificationStatus: true,
-      createdAt: true,
-      updatedAt: true,
-      user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          isActive: true,
-        },
-      },
+      name: true,
+      email: true,
+      role: true,
+      isActive: true,
     },
+  },
+};
+
+async function setEmployerVerification({
+  userId,
+  verificationStatus,
+  adminId,
+  reason,
+}) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.employerProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        userId: true,
+        verificationStatus: true,
+      },
+    });
+
+    if (!existing) {
+      return { ok: false, code: "NOT_FOUND" };
+    }
+
+    if (existing.verificationStatus === verificationStatus) {
+      const employer = await tx.employerProfile.findUnique({
+        where: { userId },
+        select: EMPLOYER_SELECT,
+      });
+      return { ok: true, employer, changed: false };
+    }
+
+    const updatedCount = await tx.employerProfile.updateMany({
+      where: { userId, verificationStatus: existing.verificationStatus },
+      data: { verificationStatus },
+    });
+
+    if (updatedCount.count !== 1) {
+      const current = await tx.employerProfile.findUnique({
+        where: { userId },
+        select: EMPLOYER_SELECT,
+      });
+
+      if (!current) {
+        return { ok: false, code: "NOT_FOUND" };
+      }
+
+      // Another admin changed status concurrently.
+      if (current.verificationStatus !== verificationStatus) {
+        return {
+          ok: false,
+          code: "CONFLICT",
+          message: "Employer verification status changed concurrently. Please refresh and retry.",
+          employer: current,
+        };
+      }
+
+      // Already in requested status (idempotent concurrent request).
+      return {
+        ok: true,
+        employer: current,
+        changed: false,
+      };
+    }
+
+    const employer = await tx.employerProfile.findUnique({
+      where: { userId },
+      select: EMPLOYER_SELECT,
+    });
+
+    await tx.moderationLog.create({
+      data: {
+        adminId,
+        actionType:
+          verificationStatus === "APPROVED"
+            ? "APPROVE_EMPLOYER"
+            : "REJECT_EMPLOYER",
+        targetType: "EMPLOYER",
+        // targetId semantics: employer account userId (the endpoint identifier).
+        // EmployerProfile.id exists separately; shared contract should confirm canonical target.
+        targetId: userId,
+        previousStatus: existing.verificationStatus,
+        newStatus: verificationStatus,
+        reason: reason || null,
+      },
+    });
+
+    return { ok: true, employer, changed: true };
   });
 }
 
@@ -265,13 +366,27 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
   }
 
   const applicationLinkOrContact = payload.applicationLinkOrContact.trim();
-  const isUrl = isValidHttpUrl(applicationLinkOrContact);
-  const isContact = applicationLinkOrContact.length >= 5;
-  if (!isUrl && !isContact) {
+  const looksLikeUrlScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(applicationLinkOrContact);
+  const isHttpUrl = isValidHttpUrl(applicationLinkOrContact);
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicationLinkOrContact);
+  const isPhone = /^\+?[0-9()[\]\-\s]{7,20}$/.test(applicationLinkOrContact);
+  const isPlainContact =
+    !looksLikeUrlScheme &&
+    (isEmail || isPhone || (/^[\p{L}\p{N}\s.,'()@+:-]{5,200}$/u.test(applicationLinkOrContact) && /[\p{L}\p{N}]/u.test(applicationLinkOrContact)));
+
+  if (looksLikeUrlScheme) {
+    if (!isHttpUrl) {
+      return {
+        ok: false,
+        message:
+          "applicationLinkOrContact must be a safe http(s) URL or valid contact information",
+      };
+    }
+  } else if (!isPlainContact) {
     return {
       ok: false,
       message:
-        "applicationLinkOrContact must be a valid URL or contact information",
+        "applicationLinkOrContact must be a safe http(s) URL or valid contact information",
     };
   }
 
@@ -418,16 +533,63 @@ function evaluateInternshipModeration(internship, action, now = new Date()) {
   };
 }
 
-async function moderateInternship(id, action, now = new Date()) {
-  const internship = await getInternshipById(id);
-  const decision = evaluateInternshipModeration(internship, action, now);
+async function moderateInternship(id, action, options = {}) {
+  const { now = new Date(), adminId, reason = null } = options;
 
-  if (!decision.ok || !decision.nextStatus) {
-    return decision;
-  }
+  return prisma.$transaction(async (tx) => {
+    const internship = await tx.internship.findUnique({
+      where: { id },
+      select: INTERNSHIP_SELECT,
+    });
+    const decision = evaluateInternshipModeration(internship, action, now);
 
-  const updated = await updateInternshipStatus(id, decision.nextStatus);
-  return { ok: true, internship: updated };
+    if (!decision.ok || !decision.nextStatus) {
+      return decision;
+    }
+
+    const updatedCount = await tx.internship.updateMany({
+      where: { id, status: internship.status },
+      data: { status: decision.nextStatus },
+    });
+
+    if (updatedCount.count !== 1) {
+      const current = await tx.internship.findUnique({
+        where: { id },
+        select: INTERNSHIP_SELECT,
+      });
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION",
+        message: "Internship status changed concurrently. Please retry.",
+        internship: current,
+      };
+    }
+
+    const updated = await tx.internship.findUnique({
+      where: { id },
+      select: INTERNSHIP_SELECT,
+    });
+
+    const actionTypeByAction = {
+      REJECT: "REJECT_INTERNSHIP",
+      CLOSE: "CLOSE_INTERNSHIP",
+      APPROVE: "APPROVE_INTERNSHIP",
+    };
+
+    await tx.moderationLog.create({
+      data: {
+        adminId,
+        actionType: actionTypeByAction[action],
+        targetType: "INTERNSHIP",
+        targetId: id,
+        previousStatus: internship.status,
+        newStatus: decision.nextStatus,
+        reason,
+      },
+    });
+
+    return { ok: true, internship: updated };
+  });
 }
 
 module.exports = {

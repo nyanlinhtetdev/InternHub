@@ -1,4 +1,8 @@
 ﻿import AdminAccess from "./AdminAccess";
+import AdminLayout from "../admin/AdminLayout";
+import AdminDashboard from "../admin/AdminDashboard";
+import AdminEmployers from "../admin/AdminEmployers";
+import AdminInternships from "../admin/AdminInternships";
 import { useCallback, useEffect, useState } from "react";
 import { Route, Navigate, Link } from "react-router-dom";
 import { LoaderCircle, RefreshCw } from "lucide-react";
@@ -363,22 +367,34 @@ export function useAccountRoutes() {
         }
       />
 
-      {/* Administrator Account */}
+      {/* Administrator Portal */}
       <Route
         path="/admin"
         element={
           !session ? (
             login
           ) : admin ? (
-            <AdminAccess
-              user={session.user}
-              signOut={logout}
-            />
+            <AdminLayout adminName={session.user.name} onSignOut={logout} />
           ) : (
             <Navigate replace to={accountHome} />
           )
         }
-      />
+      >
+        {admin && session ? (
+          <>
+            <Route index element={<AdminDashboard token={session.token} />} />
+            <Route path="employers" element={<AdminEmployers token={session.token} />} />
+            <Route path="internships" element={<AdminInternships token={session.token} />} />
+            <Route
+              path="account"
+              element={<AdminAccess user={session.user} signOut={logout} />}
+            />
+            <Route path="*" element={<Navigate replace to="/admin" />} />
+          </>
+        ) : (
+          <Route path="*" element={<Navigate replace to={session ? accountHome : "/login"} />} />
+        )}
+      </Route>
 
       {/* Employer Account */}
       <Route
