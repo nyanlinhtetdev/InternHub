@@ -188,6 +188,7 @@ export function useAccountRoutes() {
         key={String(edit)}
         edit={edit}
         token={session.token}
+        session={session}
         signOut={logout}
       />
     );
@@ -196,7 +197,7 @@ export function useAccountRoutes() {
     ? "/admin"
     : employer
       ? "/employer-status"
-      : "/internships";
+      : "/";
 
   const routes = (
     <Route
@@ -407,3 +408,4 @@ export function useAccountRoutes() {
     loading,
   };
 }
+

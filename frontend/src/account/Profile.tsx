@@ -1,4 +1,6 @@
 ﻿import SkillsInput from "./SkillsInput";
+import { DiscoveryHeader } from "../pages/Discovery";
+import type { Session } from "./api";
 import { Fragment } from "react";
 import { Trash2, Download, LoaderCircle } from "lucide-react";
 import AccountFile from "./AccountFile";
@@ -7,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   GraduationCap,
-  LogOut,
   PenLine,
   KeyRound,
   FileText,
@@ -43,8 +44,10 @@ type Payload = {
 export default function Profile({
   token,
   signOut,
+  session,
   edit,
 }: {
+  session: Session;
   token: string;
   signOut: () => void;
   edit: boolean;
@@ -287,31 +290,7 @@ export default function Profile({
   }
   return (
     <>
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto p-5 flex flex-wrap gap-4 justify-between items-center">
-          <Link
-            to="/internships"
-            className="flex gap-2 items-center font-bold text-xl"
-          >
-            <GraduationCap className="text-blue-600" />
-            InternHub
-          </Link>
-          <nav className="flex flex-wrap items-center gap-4 text-sm font-medium">
-            <Link className="text-blue-700" to="/internships">Find internships</Link>
-            <Link to="/saved">Saved internships</Link>
-          </nav>
-          <button
-            className="flex gap-2 items-center text-sm"
-            onClick={() => {
-              signOut();
-              go("/login");
-            }}
-          >
-            <LogOut size={17} />
-            Sign out
-          </button>
-        </div>
-      </header>
+      <DiscoveryHeader session={session} />
       <main className="mx-auto max-w-5xl px-5 py-9 wrap-break-word">
         <p className="text-blue-600 font-semibold text-xs tracking-widest">
           MY ACCOUNT

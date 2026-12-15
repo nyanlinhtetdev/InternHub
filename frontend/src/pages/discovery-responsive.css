@@ -1,0 +1,83 @@
+/* Mobile-first layout: discovery comes before secondary dashboard information. */
+.ih-discovery-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "brand account" "tabs tabs" "search search";
+  align-items: center;
+  gap: .5rem .75rem;
+}
+.ih-nav-brand { grid-area: brand; justify-self: start; }
+.ih-nav-search { grid-area: search; }
+.ih-nav-tabs { grid-area: tabs; }
+.ih-nav-account { grid-area: account; justify-self: end; }
+
+.ih-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "hero" "profile" "feed" "insights";
+  gap: 1rem;
+  align-items: start;
+}
+.ih-home-hero { grid-area: hero; }
+.ih-home-profile { grid-area: profile; }
+.ih-home-feed { grid-area: feed; container-type: inline-size; }
+.ih-home-insights { grid-area: insights; }
+
+.ih-profile-cover { height: .375rem; }
+.ih-profile-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+  padding: 1rem;
+}
+.ih-profile-avatar { width: 3.5rem; height: 3.5rem; }
+.ih-profile-edit { grid-column: 1 / -1; }
+
+@container (min-width: 36rem) {
+  .ih-home-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 40rem) {
+  .ih-discovery-nav {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "brand tabs account" "search search search";
+  }
+  .ih-nav-tabs { justify-self: end; }
+  .ih-profile-body { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .ih-profile-edit { grid-column: auto; }
+}
+
+@media (min-width: 48rem) {
+  .ih-home-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 15rem);
+    grid-template-areas: "hero hero" "feed profile" "feed insights";
+    grid-template-rows: auto auto 1fr;
+    gap: 1.25rem;
+  }
+  .ih-profile-cover { height: 4.25rem; }
+  .ih-profile-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 1rem 1rem;
+    gap: .75rem;
+  }
+  .ih-profile-avatar { width: 4rem; height: 4rem; margin-top: -2rem; }
+}
+
+@media (min-width: 60rem) {
+  .ih-discovery-nav {
+    grid-template-columns: auto minmax(10rem, 20rem) minmax(0, 1fr) auto;
+    grid-template-areas: "brand search tabs account";
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 75rem) {
+  .ih-home-grid {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 15.5rem);
+    grid-template-areas: "profile hero insights" "profile feed insights";
+    grid-template-rows: auto 1fr;
+  }
+}

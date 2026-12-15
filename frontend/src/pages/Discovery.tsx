@@ -1,42 +1,305 @@
-import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Bookmark, MapPin, Search, CalendarDays } from "lucide-react";
-import { request, type Session } from "../account/api";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  ArrowRight, Bookmark, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft,
+  ChevronRight, GraduationCap, Home, LogOut, MapPin, Search, SlidersHorizontal, UserRound,
+} from "lucide-react";
+import { logoutUser, request, type Session } from "../account/api";
+import "./discovery-responsive.css";
 
-type Item = { id:number; title:string; companyName?:string; location?:string; workType?:string; noExperienceRequired?:boolean; description?:string; requirements?:string; sourceUrl?:string; deadline?:string; status:string; available:boolean };
-type Props = { session:Session|null };
-const button = "rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50";
-const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-3";
-const date = (value?:string) => value ? new Date(value).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Yangon"}) : "";
-function Shell({session,children}:{session:Session|null;children:React.ReactNode}) {
- return <div className="min-h-screen bg-slate-50 text-slate-900"><header className="border-b border-slate-200 bg-white"><nav className="mx-auto flex max-w-7xl flex-wrap items-center gap-5 px-5 py-5"><Link to="/" className="mr-auto text-2xl font-bold text-blue-600">InternHub</Link>{session?.user.role==="USER" && <><Link to="/internships">Find internships</Link><Link to="/saved">Saved</Link></>}{session ? <Link to="/profile" className="font-semibold text-blue-600">My account</Link>:<><Link to="/login">Login</Link><Link to="/register" className={button}>Sign up</Link></>}</nav></header><main className="mx-auto max-w-7xl px-5 py-10">{children}</main></div>;
-}
-function Badge({item}:{item:Item}) {return <span className={"rounded-full px-3 py-1 text-xs font-semibold "+(item.available?"bg-blue-50 text-blue-700":"bg-slate-200 text-slate-700")}>{item.available ? "Deadline: "+date(item.deadline) : item.status==="APPROVED"?"Expired":item.status==="CLOSED"?"Closed":"Unavailable"}</span>}
-function Card({item,action}:{item:Item;action?:React.ReactNode}) {return <article className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center gap-2"><Badge item={item}/>{item.noExperienceRequired && <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">No experience required</span>}</div><div><h2 className="text-xl font-bold">{item.companyName ? <Link to={"/internships/"+item.id}>{item.title}</Link>:item.title}</h2><p className="mt-1 text-slate-600">{item.companyName}</p></div><p className="flex items-center gap-2 text-sm text-slate-600">{item.location && <><MapPin size={16}/>{item.location} · {item.workType==="REMOTE"?"Remote":"Onsite"}</>}</p><p className="line-clamp-2 text-sm text-slate-600">{item.description}</p><div className="mt-auto flex flex-wrap items-center justify-between gap-3">{item.companyName && <Link className="font-semibold text-blue-700" to={"/internships/"+item.id}>View details →</Link>}{action}</div></article>}
-function useSaved(session:Session|null) {
- const [items,setItems]=useState<Item[]>([]), [error,setError]=useState(""), [busy,setBusy]=useState(false);
- const token=session?.user.role==="USER"?session.token:undefined;
- useEffect(()=>{let live=true;if(token)request<{items:Item[]}>("/bookmarks","GET",undefined,token).then(r=>{if(live)setItems(r.items)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[token]);
- async function toggle(item:Item){if(!token)return;setBusy(true);setError("");try{const exists=items.some(i=>i.id===item.id);await request("/bookmarks/"+item.id,exists?"DELETE":"PUT",undefined,token);setItems(old=>exists?old.filter(i=>i.id!==item.id):[item,...old]);}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- function action(item:Item){if(!token)return !session&&item.available?<Link to="/login" className="text-blue-700">Login to save</Link>:null;const exists=items.some(i=>i.id===item.id);return (exists||item.available)&&<button disabled={busy} onClick={()=>void toggle(item)} className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold"><Bookmark size={16} fill={exists?"currentColor":"none"}/>{exists?"Remove":"Save"}</button>}
- return {items,error,action};
-}
-export function Discovery({session,home=false}:Props&{home?:boolean}) {
- const [params,setParams]=useSearchParams();const query=params.toString();
- const [result,setResult]=useState<{items:Item[];total:number;page:number;pageSize:number}|null>(null),[error,setError]=useState("");
- const saved=useSaved(session);
- useEffect(()=>{let live=true;request<{items:Item[];total:number;page:number;pageSize:number}>("/internships?"+query,"GET",undefined,session?.token).then(r=>{if(live){setResult(r);setError("")}}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[query,session?.token]);
- function filter(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const data=new FormData(e.currentTarget);const next=new URLSearchParams();for(const [k,v] of data)if(v)next.set(k,String(v));setResult(null);setError("");setParams(next)}
- function page(n:number){const next=new URLSearchParams(params);next.set("page",String(n));setResult(null);setParams(next)}
- return <Shell session={session}><section className={home?"mb-10 rounded-2xl bg-blue-950 px-6 py-12 text-white md:px-12":"mb-8"}><h1 className="text-3xl font-extrabold md:text-5xl">{home?"Discover your first internship":"Find internships"}</h1><p className="mt-3 text-lg opacity-80">Explore active internship opportunities in Myanmar.</p>{session?.user.role==="USER" && <form key={query} onSubmit={filter} className="mt-7 grid gap-3 rounded-xl bg-white p-4 text-slate-900 sm:grid-cols-2 lg:grid-cols-5"><label className="text-sm font-semibold">Job title<input name="title" placeholder="e.g. Developer" defaultValue={params.get("title")||""} className={field}/></label><label className="text-sm font-semibold">Location<input name="location" placeholder="e.g. Yangon" defaultValue={params.get("location")||""} className={field}/></label><label className="text-sm font-semibold">Work type<select name="workType" defaultValue={params.get("workType")||""} className={field}><option value="">All</option><option value="REMOTE">Remote</option><option value="ONSITE">Onsite</option></select></label><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="noExperienceRequired" value="true" defaultChecked={params.get("noExperienceRequired")==="true"}/>No experience required</label><button className={button+" self-end flex items-center justify-center gap-2"}><Search size={18}/>Search</button></form>}</section><h2 className="mb-5 text-2xl font-bold">{result?result.total+" internships":"Internships"}</h2>{(error||saved.error)&&<p role="alert" className="mb-4 text-red-700">{error||saved.error}</p>}{!result&&!error&&<p>Loading internships…</p>}{result?.total===0&&<p className="rounded-xl bg-white p-8">No matching internships. Try changing your filters.</p>}<div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{result?.items.map(i=><Card key={i.id} item={i} action={saved.action(i)}/>)}</div>{result&&result.total>0&&<div className="mt-8 flex justify-center gap-4"><button disabled={result.page<=1} onClick={()=>page(result.page-1)} className={button}>Previous</button><span className="self-center">Page {result.page} of {Math.ceil(result.total/result.pageSize)}</span><button disabled={result.page*result.pageSize>=result.total} onClick={()=>page(result.page+1)} className={button}>Next</button></div>}</Shell>
-}
-export function Saved({session}:Props){const saved=useSaved(session);return <Shell session={session}><h1 className="mb-6 text-3xl font-bold">Saved internships</h1>{!session?<Link to="/login" className="text-blue-700">Log in to view your bookmarks.</Link>:session.user.role!=="USER"?<p>Bookmarks are available to applicant accounts.</p>:<>{saved.error&&<p role="alert">{saved.error}</p>}{!saved.items.length&&<p>No saved internships yet. <Link className="text-blue-700" to="/internships">Browse internships</Link></p>}<div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{saved.items.map(i=><Card key={i.id} item={i} action={saved.action(i)}/>)}</div></>}</Shell>}
-export function Details({session}:Props){const {id}=useParams();const [item,setItem]=useState<Item|null>(null),[error,setError]=useState(""),[report,setReport]=useState(false),[notice,setNotice]=useState("");const saved=useSaved(session);useEffect(()=>{let live=true;request<{item:Item}>("/internships/"+id,"GET",undefined,session?.token).then(r=>{if(live)setItem(r.item)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[id,session?.token]);
- const source=item?.sourceUrl && /^https?:\/\//i.test(item.sourceUrl)?item.sourceUrl:undefined;
- async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const reason=String(new FormData(e.currentTarget).get("reason"));try{await request("/reports","POST",{internshipId:item?.id,reason},session?.token);setNotice("Report submitted.");setReport(false)}catch(e){setNotice((e as Error).message)}}
- return <Shell session={session}><Link to="/internships" className="text-blue-700">← All internships</Link>{error?<p role="alert" className="mt-6">{error}</p>:!item?<p className="mt-6">Loading…</p>:<article className="mt-6 max-w-4xl rounded-xl border border-slate-200 bg-white p-6 md:p-10"><Badge item={item}/><h1 className="mt-4 text-4xl font-bold">{item.title}</h1><p className="mt-2 text-xl text-slate-600">{item.companyName}</p><p className="mt-5 flex flex-wrap gap-3 text-slate-600"><MapPin size={18}/>{item.location} · {item.workType} <CalendarDays size={18}/>{date(item.deadline)}</p><h2 className="mt-8 text-xl font-bold">Description</h2><p className="mt-2 whitespace-pre-wrap">{item.description}</p><h2 className="mt-8 text-xl font-bold">Requirements</h2>{item.noExperienceRequired&&<p className="mt-2 font-semibold text-emerald-700">No experience required</p>}<p className="mt-2 whitespace-pre-wrap">{item.requirements}</p>{source&&<a className="mt-6 block text-blue-700 underline" href={source} target="_blank" rel="noreferrer">Original listing source ↗</a>}<div className="mt-8 flex flex-wrap gap-3">{saved.action(item)}{item.available&&source?<a className={button} href={source} target="_blank" rel="noreferrer">Apply at source</a>:<button disabled className={button}>{item.available?"Online applications coming soon":"Applications unavailable"}</button>}{session?<button className="rounded-lg border px-4 py-2" onClick={()=>setReport(!report)}>Report listing</button>:<Link to="/login" className="self-center text-blue-700">Login to report</Link>}</div>{report&&<form onSubmit={submit} className="mt-5 space-y-3"><label className="block font-semibold">Reason<textarea name="reason" required maxLength={1000} className={field}/></label><button className={button}>Submit report</button></form>}{(notice||saved.error)&&<p role="status" className="mt-3">{notice||saved.error}</p>}</article>}</Shell>}
+type Item = {
+  id: number; title: string; companyName?: string; location?: string; workType?: string;
+  noExperienceRequired?: boolean; description?: string; requirements?: string;
+  sourceUrl?: string; deadline?: string; status: string; available: boolean;
+};
+type Props = { session: Session | null };
+type Results = { items: Item[]; total: number; page: number; pageSize: number };
+type StudentProfile = { university?: string; major?: string; profileImage?: string };
 
+const panel = "rounded-2xl border border-slate-200 bg-white";
+const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
+const secondary = "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 disabled:opacity-50";
+const field = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+const date = (value?: string) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Yangon" }) : "";
+const workType = (value?: string) => value === "REMOTE" ? "Remote" : value === "ONSITE" ? "Onsite" : "";
+const safeURL = (value?: string) => value && /^https?:\/\//i.test(value) ? value : undefined;
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(n => n[0]?.toUpperCase()).join("") || "IH";
 
-export function Landing({session}:Props) {
- return <Shell session={session}><section className="mx-auto max-w-3xl py-24 text-center"><h1 className="text-4xl font-extrabold md:text-6xl">Discover your first <span className="text-blue-600">internship</span> with InternHub</h1><p className="mx-auto mt-6 max-w-xl text-lg text-slate-600">Find internship opportunities in Myanmar and take the first step toward your career.</p><div className="mt-8 flex flex-wrap justify-center gap-4">{session ? <Link to="/employer-status" className={button}>Employer dashboard</Link>:<><Link to="/login" className={button}>Log in to find internships</Link><Link to="/register" className="rounded-lg border border-blue-600 px-5 py-3 font-semibold text-blue-600">Create account</Link></>}</div></section></Shell>
+function SearchBox({ compact = false }: { compact?: boolean }) {
+  const navigate = useNavigate();
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const title = String(new FormData(e.currentTarget).get("title") || "").trim();
+    const query = new URLSearchParams();
+    if (title) query.set("title", title);
+    navigate("/internships" + (title ? "?" + query : ""));
+  }
+  return (
+    <form onSubmit={submit} role="search" className={compact ? "flex min-w-0 flex-1 items-center rounded-xl border border-slate-200 bg-slate-50 px-3" : "mt-5 flex flex-col gap-2 rounded-2xl bg-white p-2 sm:flex-row"}>
+      <div className="flex min-w-0 flex-1 items-center gap-2 px-2 text-slate-500">
+        <Search size={19} className="shrink-0" />
+        <input name="title" aria-label="Search by internship title" type="search" placeholder="Search internship titles" className="w-full min-w-0 py-2.5 text-base sm:text-sm text-slate-900 outline-none" />
+      </div>
+      <button type="submit" className={compact ? "min-h-11 shrink-0 rounded-lg px-2 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50" : button}>Search</button>
+    </form>
+  );
+}
+
+export function DiscoveryHeader({ session }: Props) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function signOut() {
+    if (!session) return;
+    setBusy(true); setError("");
+    try { await logoutUser(session.token); navigate("/login", { replace: true }); }
+    catch { setError("Unable to sign out. Please try again."); }
+    finally { setBusy(false); }
+  }
+  const tab = ({ isActive }: { isActive: boolean }) =>
+    "flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold whitespace-nowrap transition " +
+    (isActive ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100");
+  return (
+    <header className="border-b border-slate-200 bg-white">
+      <nav aria-label="Main navigation" className={"mx-auto max-w-7xl px-4 py-3 md:px-6 " + (session?.user.role === "USER" ? "ih-discovery-nav" : "flex flex-wrap items-center gap-3")}>
+        <Link to="/" className="ih-nav-brand flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
+          <span className="grid size-9 place-items-center rounded-xl bg-blue-600 text-white"><GraduationCap size={23} /></span>InternHub
+        </Link>
+        {session?.user.role === "USER" ? <>
+          <div className="ih-nav-search min-w-0"><SearchBox compact /></div>
+          <div className="ih-nav-tabs flex min-w-0 items-center gap-1">
+            <NavLink end to="/" className={tab}><Home size={18} /><span>Home</span></NavLink>
+            <NavLink to="/internships" className={tab}><BriefcaseBusiness size={18} /><span>Internships</span></NavLink>
+          </div>
+          <details className="ih-nav-account relative">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-xl p-1.5 hover:bg-slate-100 [&::-webkit-details-marker]:hidden" aria-label="Account menu">
+              <span className="grid size-9 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-800">{initials(session.user.name)}</span>
+              <ChevronDown size={16} className="text-slate-500" />
+            </summary>
+            <div className="absolute right-0 z-30 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+              <p className="truncate px-3 py-2 text-sm font-bold">{session.user.name}</p>
+              <Link to="/profile" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-slate-50"><UserRound size={17} />My account</Link>
+              <Link to="/saved" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-slate-50"><Bookmark size={17} />Saved internships</Link>
+              <button disabled={busy} onClick={() => void signOut()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"><LogOut size={17} />{busy ? "Signing out..." : "Sign out"}</button>
+              {error && <p role="alert" className="px-3 py-2 text-xs text-red-700">{error}</p>}
+            </div>
+          </details>
+        </> : <div className="ml-auto flex items-center gap-3">
+          {session ? <Link to={session.user.role === "ADMIN" ? "/admin" : "/employer-status"} className={secondary}>My account</Link> : <><Link to="/login" className="font-semibold text-slate-700">Login</Link><Link to="/register" className={button}>Sign up</Link></>}
+        </div>}
+      </nav>
+    </header>
+  );
+}
+function Shell({ session, children }: Props & { children: ReactNode }) {
+  return <div className="min-h-screen bg-slate-50 text-slate-900"><DiscoveryHeader key={session?.user.id ?? "guest"} session={session} /><main className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">{children}</main></div>;
+}
+function Badge({ item }: { item: Item }) {
+  return <span className={"inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold " + (item.available ? "bg-amber-50 text-amber-900" : "bg-slate-100 text-slate-700")}><CalendarDays size={13} />{item.available ? "Deadline: " + date(item.deadline) : item.status === "APPROVED" ? "Expired" : item.status === "CLOSED" ? "Closed" : "Unavailable"}</span>;
+}
+function CompanyMark({ item }: { item: Item }) {
+  return <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold text-blue-800">{initials(item.companyName || item.title)}</span>;
+}
+function Meta({ item }: { item: Item }) {
+  return <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">{item.location && <><MapPin size={15} />{item.location}</>}{item.workType && <><span aria-hidden="true">·</span>{workType(item.workType)}</>}</p>;
+}
+function Tags({ item }: { item: Item }) {
+  return <div className="flex flex-wrap items-center gap-2"><Badge item={item} />{item.noExperienceRequired && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">No experience required</span>}</div>;
+}
+function Card({ item, action }: { item: Item; action?: ReactNode }) {
+  return <article className={panel + " flex min-w-0 flex-col gap-3 p-4 [overflow-wrap:anywhere]"}>
+    <div className="flex items-start gap-3"><CompanyMark item={item} /><div className="min-w-0 flex-1"><h3 className="font-bold leading-snug text-slate-900">{item.companyName ? <Link className="hover:text-blue-700" to={"/internships/" + item.id}>{item.title}</Link> : item.title}</h3><p className="mt-1 text-sm text-slate-600">{item.companyName}</p></div>{action}</div>
+    <Meta item={item} /><Tags item={item} />
+    {item.description && <p className="line-clamp-2 text-sm leading-6 text-slate-600">{item.description}</p>}
+    {item.companyName && <Link className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline" to={"/internships/" + item.id}>View details <ArrowRight size={15} /></Link>}
+  </article>;
+}
+function useSaved(session: Session | null) {
+  const [items, setItems] = useState<Item[]>([]), [error, setError] = useState(""), [busy, setBusy] = useState(false), [loaded, setLoaded] = useState(false);
+  const token = session?.user.role === "USER" ? session.token : undefined;
+  useEffect(() => {
+    let live = true;
+    if (token) request<{ items: Item[] }>("/bookmarks", "GET", undefined, token).then(r => { if (live) { setItems(r.items); setLoaded(true); } }).catch(e => { if (live) { setError(e.message); setLoaded(true); } });
+    return () => { live = false; };
+  }, [token]);
+  async function toggle(item: Item) {
+    if (!token || busy) return;
+    setBusy(true); setError("");
+    try {
+      const exists = items.some(i => i.id === item.id);
+      await request("/bookmarks/" + item.id, exists ? "DELETE" : "PUT", undefined, token);
+      setItems(old => exists ? old.filter(i => i.id !== item.id) : [item, ...old]);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  function action(item: Item, compact = false) {
+    if (!token) return null;
+    const exists = items.some(i => i.id === item.id);
+    if (!exists && !item.available) return null;
+    const label = exists ? "Remove saved internship" : "Save internship";
+    return <button type="button" title={label} aria-label={label} aria-pressed={exists} disabled={busy || !loaded} onClick={() => void toggle(item)} className={"inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold hover:border-blue-300 disabled:opacity-50 " + (compact ? "size-11" : "px-4 py-2.5") + (exists ? " bg-blue-50 text-blue-700" : " text-slate-600")}><Bookmark size={18} fill={exists ? "currentColor" : "none"} />{!compact && (exists ? "Saved" : "Save")}</button>;
+  }
+  return { items, error, loaded, action };
+}
+function useListings(token: string | undefined, query: string) {
+  const [state, setState] = useState<{ key: string; result: Results | null; error: string }>({ key: "", result: null, error: "" });
+  const key = token + ":" + query;
+  useEffect(() => {
+    let live = true;
+    if (token) request<Results>("/internships?" + query, "GET", undefined, token).then(result => { if (live) setState({ key, result, error: "" }); }).catch(e => { if (live) setState({ key, result: null, error: e.message }); });
+    return () => { live = false; };
+  }, [key, query, token]);
+  return state.key === key ? state : { result: null, error: "" };
+}
+function ProfileSummary({ session }: { session: Session }) {
+  const [profile, setProfile] = useState<StudentProfile | null>(null), [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    request<{ profile: { studentProfile?: StudentProfile | null } }>("/profile", "GET", undefined, session.token).then(r => { if (live) setProfile(r.profile.studentProfile || null); }).catch(() => {});
+    return () => { live = false; };
+  }, [session.token]);
+  const image = safeURL(profile?.profileImage);
+  return <section className={panel + " ih-profile-summary overflow-hidden"}>
+    <div className="ih-profile-cover bg-gradient-to-br from-blue-800 to-sky-500" />
+    <div className="ih-profile-body">
+      <div className="ih-profile-avatar flex items-center justify-center overflow-hidden rounded-full border-4 border-white bg-blue-100 text-xl font-bold text-blue-800">
+        {image && !imageFailed ? <img src={image} alt="" onError={() => setImageFailed(true)} className="size-full object-cover" /> : initials(session.user.name)}
+      </div>
+      <div className="ih-profile-info min-w-0 [overflow-wrap:anywhere]"><h2 className="text-lg font-bold">{session.user.name}</h2>
+      {profile?.university && <p className="mt-1 text-sm leading-5 text-slate-600">{profile.university}</p>}
+      {profile?.major && <p className="mt-1 text-sm text-slate-500">{profile.major}</p>}</div>
+      <Link to="/edit-profile" className={secondary + " ih-profile-edit min-h-11"}>Edit profile</Link>
+    </div>
+  </section>;
+}
+export function HomeDashboard({ session }: { session: Session }) {
+  const recent = useListings(session.token, "");
+  const recommended = useListings(session.token, "noExperienceRequired=true");
+  const saved = useSaved(session);
+  const recs = recommended.result?.items.slice(0, 4) || [];
+  const recentItems = recent.result?.items || [];
+  const recentUnique = recentItems.filter(i => !recs.some(r => r.id === i.id)).slice(0, 4);
+  const deadlines = recentItems.filter(i => i.deadline).sort((a, b) => new Date(a.deadline!).getTime() - new Date(b.deadline!).getTime()).slice(0, 3);
+  return <Shell session={session}>
+    <div className="ih-home-grid">
+        <section className="ih-home-hero min-w-0 rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-blue-800 p-5 text-white sm:p-7">
+          <p className="text-sm font-medium text-blue-200 [overflow-wrap:anywhere]">Welcome, {session.user.name.split(" ")[0]}</p>
+          <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight sm:text-3xl">Find your next internship.</h1>
+          <p className="mt-2 text-sm leading-6 text-blue-100">Explore opportunities and take the next step in your career.</p>
+          <SearchBox />
+          <Link to="/internships" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-white hover:underline">Browse all internships <ArrowRight size={16} /></Link>
+        </section>
+      <aside className="ih-home-profile min-w-0 space-y-3"><ProfileSummary session={session} />
+        <Link to="/saved" className={panel + " flex items-center gap-3 p-4 text-sm font-semibold hover:border-blue-300"}><Bookmark size={20} className="text-blue-600" />Saved internships {saved.loaded && <span className="ml-auto text-slate-500">{saved.items.length}</span>}</Link>
+      </aside>
+      <div className="ih-home-feed min-w-0 space-y-6">
+        {saved.error && <p role="alert" className="text-sm text-red-700">{saved.error}</p>}
+        <section><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-bold">Recommended internships</h2><p className="mt-1 text-sm text-slate-500">Opportunities that require no prior experience.</p></div><Link to="/internships?noExperienceRequired=true" className="text-sm font-semibold text-blue-700">View all</Link></div>
+          {recommended.error ? <p role="alert" className={panel + " p-5 text-sm text-red-700"}>{recommended.error}</p> : !recommended.result ? <p role="status" className={panel + " p-5 text-sm text-slate-500"}>Loading recommendations…</p> : !recs.length ? <p className={panel + " p-5 text-sm text-slate-600"}>No beginner-friendly internships are available right now. <Link to="/internships" className="font-semibold text-blue-700">Browse all internships</Link>.</p> : <div className="ih-home-cards grid gap-3">{recs.map(i => <Card key={i.id} item={i} action={saved.action(i, true)} />)}</div>}
+        </section>
+        <section><div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Recently posted</h2><Link to="/internships" className="text-sm font-semibold text-blue-700">View all</Link></div>
+          {recent.error ? <p role="alert" className={panel + " p-5 text-sm text-red-700"}>{recent.error}</p> : !recent.result ? <p role="status" className={panel + " p-5 text-sm text-slate-500"}>Loading internships…</p> : recentItems.length === 0 ? <p className={panel + " p-5 text-sm text-slate-600"}>No internships are available yet.</p> : <div className="ih-home-cards grid gap-3">{(recentUnique.length ? recentUnique : recentItems.slice(0, 3)).map(i => <Card key={i.id} item={i} action={saved.action(i, true)} />)}</div>}
+        </section>
+      </div>
+      <aside className="ih-home-insights min-w-0 space-y-4 [overflow-wrap:anywhere]">
+        <section className={panel + " p-5"}><div className="flex items-center gap-2"><CalendarDays size={19} className="text-blue-600" /><h2 className="font-bold">Upcoming deadlines</h2></div><p className="mt-1 text-xs text-slate-500">From recent internships</p>
+          {!recent.result ? <p className="mt-4 text-sm text-slate-500">{recent.error ? "Unable to load deadlines." : "Loading…"}</p> : !deadlines.length ? <p className="mt-4 text-sm text-slate-500">No upcoming deadlines.</p> : <ul className="mt-3 divide-y divide-slate-100">{deadlines.map(i => <li key={i.id} className="py-3"><Link className="block text-sm font-semibold hover:text-blue-700" to={"/internships/" + i.id}>{i.title}</Link><p className="mt-1 text-xs text-slate-500">{i.companyName}</p><p className="mt-1 text-xs font-semibold text-amber-800">{date(i.deadline)}</p></li>)}</ul>}
+        </section>
+        <section className={panel + " p-5"}><h2 className="font-bold">Explore internships</h2><div className="mt-3 space-y-2">
+          {[["No experience required", "noExperienceRequired=true"], ["Remote opportunities", "workType=REMOTE"], ["Onsite opportunities", "workType=ONSITE"]].map(([label, q]) => <Link key={q} to={"/internships?" + q} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700">{label}<ChevronRight size={16} className="shrink-0" /></Link>)}
+        </div></section>
+      </aside>
+    </div>
+  </Shell>;
+}
+function DetailContent({ item, session, action }: { item: Item; session: Session | null; action: ReactNode }) {
+  const [report, setReport] = useState(false), [notice, setNotice] = useState(""), [sending, setSending] = useState(false);
+  const source = safeURL(item.sourceUrl);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setSending(true); setNotice("");
+    try { await request("/reports", "POST", { internshipId: item.id, reason: String(new FormData(e.currentTarget).get("reason")) }, session?.token); setNotice("Report submitted."); setReport(false); }
+    catch (e) { setNotice((e as Error).message); } finally { setSending(false); }
+  }
+  return <article className={panel + " min-w-0 p-5 md:p-7"}>
+    <div className="flex items-start justify-between gap-3"><div className="flex gap-3"><CompanyMark item={item} /><div><h2 className="break-words text-xl font-bold leading-tight sm:text-2xl">{item.title}</h2><p className="mt-1 text-sm text-slate-600">{item.companyName}</p></div></div>{action}</div>
+    <div className="mt-4 space-y-3"><Meta item={item} /><Tags item={item} /></div>
+    <div className="mt-5 flex flex-wrap gap-2">
+      {item.available && source ? <a className={button} href={source} target="_blank" rel="noreferrer">Apply at source <ArrowRight size={16} /></a> : <button disabled className={button}>{item.available ? "Online applications coming soon" : "Applications unavailable"}</button>}
+      {session && <button className={secondary} onClick={() => setReport(!report)}>Report listing</button>}
+    </div>
+    {report && <form onSubmit={submit} className="mt-4 space-y-3"><label className="block text-sm font-semibold">Reason<textarea name="reason" required maxLength={1000} className={field} /></label><button disabled={sending} className={button}>Submit report</button></form>}
+    {notice && <p role="status" className="mt-3 text-sm text-slate-700">{notice}</p>}
+    <div className="mt-6 space-y-6 border-t border-slate-100 pt-6">
+      <section><h3 className="text-lg font-bold">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{item.description || "No description provided."}</p></section>
+      <section><h3 className="text-lg font-bold">Requirements</h3>{item.noExperienceRequired && <p className="mt-2 text-sm font-semibold text-emerald-700">No experience required</p>}<p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">{item.requirements || "No additional requirements provided."}</p></section>
+      {source && <a className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline" href={source} target="_blank" rel="noreferrer">Original listing source <ArrowRight size={15} /></a>}
+    </div>
+  </article>;
+}
+export function Discovery({ session }: Props) {
+  const [params, setParams] = useSearchParams();
+  const query = params.toString();
+  const { result, error } = useListings(session?.token, query);
+  const saved = useSaved(session);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [resetVersion, setResetVersion] = useState(0);
+  const selected = result?.items.find(i => i.id === selectedId) || result?.items[0];
+  function filter(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const next = new URLSearchParams();
+    for (const [key, value] of new FormData(e.currentTarget)) if (String(value).trim()) next.set(key, String(value).trim());
+    setSelectedId(null); setParams(next);
+  }
+  function page(n: number) { const next = new URLSearchParams(params); next.set("page", String(n)); setSelectedId(null); setParams(next); }
+  return <Shell session={session}>
+    <div className="mb-5"><h1 className="text-3xl font-bold tracking-tight">Find internships</h1><p className="mt-1 text-sm text-slate-600">Search active internship opportunities in Myanmar.</p></div>
+    <section className={panel + " mb-5 p-5"}>
+      <div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-bold"><SlidersHorizontal size={18} className="text-blue-600" />Search & filters</h2><button type="button" onClick={() => { setSelectedId(null); setResetVersion(n => n + 1); setParams({}); }} className="text-sm font-semibold text-blue-700 hover:underline">Clear filters</button></div>
+      <form key={query + ":" + resetVersion} onSubmit={filter} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.3fr_1.1fr_0.9fr_auto_auto]">
+        <label className="text-sm font-semibold">Job title<input name="title" placeholder="e.g. Developer" defaultValue={params.get("title") || ""} className={field} /></label>
+        <label className="text-sm font-semibold">Location<input name="location" placeholder="e.g. Yangon" defaultValue={params.get("location") || ""} className={field} /></label>
+        <label className="text-sm font-semibold">Work type<select name="workType" defaultValue={params.get("workType") || ""} className={field}><option value="">All work types</option><option value="REMOTE">Remote</option><option value="ONSITE">Onsite</option></select></label>
+        <label className="flex min-h-10 items-center gap-2 text-sm font-semibold"><input type="checkbox" name="noExperienceRequired" value="true" defaultChecked={params.get("noExperienceRequired") === "true"} className="size-4 accent-blue-600" />No experience required</label>
+        <button className={button}><Search size={17} />Search</button>
+      </form>
+    </section>
+    {(error || saved.error) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error || saved.error}</p>}
+    {!result && !error && <p role="status" className={panel + " p-6 text-slate-600"}>Loading internships…</p>}
+    {result && <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)]">
+      <section className={panel + " min-w-0 overflow-hidden"}>
+        <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold">{result.total} {result.total === 1 ? "internship" : "internships"} found</h2><p className="mt-1 text-xs text-slate-500">Newest first</p></div>
+        {result.total === 0 && <p className="p-6 text-sm text-slate-600">No matching internships. Try changing your filters.</p>}
+        <div className="divide-y divide-slate-100">{result.items.map(item => <article key={item.id} className={"border-l-4 p-4 transition " + (selected?.id === item.id ? "border-blue-600 bg-blue-50/60" : "border-transparent hover:bg-slate-50")}>
+          <div className="flex items-start gap-3">
+            <CompanyMark item={item} /><div className="min-w-0 flex-1"><button aria-controls="internship-preview" aria-pressed={selected?.id === item.id} className="hidden text-left font-bold leading-snug hover:text-blue-700 lg:block" onClick={() => setSelectedId(item.id)}>{item.title}</button><Link to={"/internships/" + item.id} className="font-bold leading-snug hover:text-blue-700 lg:hidden">{item.title}</Link><p className="mt-1 text-sm text-slate-600">{item.companyName}</p><div className="mt-2"><Meta item={item} /></div></div>{saved.action(item, true)}
+          </div><div className="mt-3"><Tags item={item} /></div>
+          <Link to={"/internships/" + item.id} className="mt-2 inline-flex gap-1 text-xs font-semibold text-blue-700 lg:hidden">View details <ArrowRight size={14} /></Link>
+        </article>)}</div>
+        {result.total > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 p-4"><button className={secondary} disabled={result.page <= 1} onClick={() => page(result.page - 1)}><ChevronLeft size={16} />Previous</button><span className="text-xs text-slate-600">Page {result.page} of {Math.ceil(result.total / result.pageSize)}</span><button className={secondary} disabled={result.page * result.pageSize >= result.total} onClick={() => page(result.page + 1)}>Next <ChevronRight size={16} /></button></div>}
+      </section>
+      <div id="internship-preview" className="hidden min-w-0 lg:block">{selected ? <><DetailContent key={selected.id} item={selected} session={session} action={saved.action(selected, true)} /><Link to={"/internships/" + selected.id} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-blue-700">Open full details <ArrowRight size={16} /></Link></> : <div className={panel + " p-10 text-center text-sm text-slate-500"}><BriefcaseBusiness className="mx-auto mb-3 text-slate-400" size={32} />Select an internship to see its details.</div>}</div>
+    </div>}
+  </Shell>;
+}
+export function Saved({ session }: Props) {
+  const saved = useSaved(session);
+  return <Shell session={session}><div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-3xl font-bold">Saved internships</h1><Link to="/internships" className={secondary}>Browse internships <ArrowRight size={16} /></Link></div>
+    {saved.error && <p role="alert" className="mb-4 text-red-700">{saved.error}</p>}
+    {!saved.loaded ? <p role="status">Loading saved internships…</p> : !saved.items.length && !saved.error ? <p className={panel + " p-6 text-slate-600"}>No saved internships yet.</p> : <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{saved.items.map(i => <Card key={i.id} item={i} action={saved.action(i, true)} />)}</div>}
+  </Shell>;
+}
+export function Details({ session }: Props) {
+  const { id } = useParams();
+  const [item, setItem] = useState<Item | null>(null), [error, setError] = useState("");
+  const saved = useSaved(session);
+  useEffect(() => {
+    let live = true;
+    request<{ item: Item }>("/internships/" + id, "GET", undefined, session?.token).then(r => { if (live) setItem(r.item); }).catch(e => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [id, session?.token]);
+  return <Shell session={session}><div className="mx-auto max-w-4xl"><Link to="/internships" className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700"><ChevronLeft size={18} />All internships</Link>
+    {(error || saved.error) && <p role="alert" className="mb-4 text-sm text-red-700">{error || saved.error}</p>}{!error && (!item || String(item.id) !== id ? <p role="status">Loading internship…</p> : <DetailContent key={item.id} item={item} session={session} action={saved.action(item)} />)}
+  </div></Shell>;
+}
+export function Landing({ session }: Props) {
+  return <Shell session={session}><section className="mx-auto max-w-3xl py-24 text-center"><h1 className="text-4xl font-extrabold md:text-6xl">Discover your first <span className="text-blue-600">internship</span> with InternHub</h1><p className="mx-auto mt-6 max-w-xl text-lg text-slate-600">Find internship opportunities in Myanmar and take the first step toward your career.</p><div className="mt-8 flex flex-wrap justify-center gap-4">{session ? <Link to="/employer-status" className={button}>Employer dashboard</Link> : <><Link to="/login" className={button}>Log in to find internships</Link><Link to="/register" className={secondary}>Create account</Link></>}</div></section></Shell>;
 }
