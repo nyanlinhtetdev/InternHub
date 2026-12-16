@@ -21,6 +21,44 @@ export async function getDashboardStats(token: string) {
   );
 }
 
+
+export function formatAdminDate(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString();
+}
+
+export function isDeadlineExpired(deadline?: string | null, now = Date.now()): boolean {
+  if (!deadline) return false;
+  const d = new Date(deadline);
+  if (Number.isNaN(d.getTime())) return false;
+  // Backend rule: expired when deadline <= now.
+  return d.getTime() <= now;
+}
+
+export function formatAdminApiError(err: unknown, fallback: string): string {
+  const status = (err as { status?: unknown })?.status;
+  const raw = err instanceof Error ? err.message : "";
+  const msg = typeof raw === "string" ? raw.trim() : "";
+
+  const looksInternal =
+    /prisma|sql|database|stack|exception|at\s+\w+\s+\(|\bECONN|\bP\d{4}\b/i.test(msg);
+
+  if (typeof status === "number") {
+    if (status === 401) return "Your session has expired. Please sign in again.";
+    if (status === 403) return "You do not have permission to perform this action.";
+    if (status === 404) return msg && !looksInternal ? msg : fallback;
+    if (status === 409) return msg && !looksInternal ? msg : "This action conflicts with the latest data. Please refresh and try again.";
+    if (status === 400) return msg && !looksInternal ? msg : fallback;
+    if (status >= 500) return fallback;
+    return msg && !looksInternal ? msg : fallback;
+  }
+
+  // Network/non-API errors: keep generic.
+  if (err instanceof TypeError) return "Unable to connect. Please check your connection and try again.";
+  return fallback;
+}
 export function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
@@ -152,4 +190,164 @@ export async function approveInternship(token: string, id: number, reason?: stri
     reason ? { reason } : {},
     token
   );
+}
+
+export type CuratedInternshipInput = {
+  title: string;
+  companyName: string;
+  location: string;
+  workType: WorkType;
+  noExperienceRequired: boolean;
+  description: string;
+  requirements: string;
+  sourceUrl: string;
+  applicationLinkOrContact: string;
+  deadline: string; // ISO string
+};
+
+export type CreateCuratedInternshipResponse = {
+  success: boolean;
+  message: string;
+  code?: "VALIDATION_ERROR" | "DUPLICATE" | "SCHEMA_BLOCKED" | "PUBLICATION_BLOCKED";
+  internship?: AdminInternship;
+};
+
+// Prepared for when shared schema/ownership contract is confirmed.
+// Do not call while backend returns SCHEMA_BLOCKED for curated persistence.
+export async function createCuratedInternship(token: string, payload: CuratedInternshipInput) {
+  return request<CreateCuratedInternshipResponse>(
+    "/admin/internships",
+    "POST",
+    payload,
+    token
+  );
+}
+
+export type ReportStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "DISMISSED";
+
+export type ReportUser = {
+  id: number;
+  name: string | null;
+  email?: string;
+  role?: string;
+};
+
+export type ReportInternship = {
+  id: number;
+  title: string;
+  companyName: string;
+  location?: string;
+  workType?: WorkType;
+  status: string;
+  deadline: string | null;
+  sourceUrl: string | null;
+};
+
+export type AdminReport = {
+  id: number;
+  internshipId: number;
+  reporterId: number;
+  reason: string;
+  status: ReportStatus;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  resolvedByAdminId: number | null;
+  internship: ReportInternship | null;
+  reporter: ReportUser | null;
+  resolvedByAdmin: ReportUser | null;
+};
+
+export type ReportsListResponse = {
+  success: boolean;
+  message: string;
+  items: AdminReport[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export async function getReports(
+  token: string,
+  params: { status?: ReportStatus; page?: number; pageSize?: number } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.page) qs.set("page", String(params.page));
+  if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request<ReportsListResponse>(`/admin/reports${suffix}`, "GET", undefined, token);
+}
+
+export async function getReportById(token: string, id: number) {
+  return request<{ success: boolean; message: string; report: AdminReport }>(
+    `/admin/reports/${id}`,
+    "GET",
+    undefined,
+    token
+  );
+}
+
+export async function resolveReport(token: string, id: number, resolutionNote: string) {
+  return request<{ success: boolean; message: string; report: AdminReport; code?: string }>(
+    `/admin/reports/${id}/resolve`,
+    "PATCH",
+    { resolutionNote },
+    token
+  );
+}
+
+export type ModerationActionType =
+  | "APPROVE_EMPLOYER"
+  | "REJECT_EMPLOYER"
+  | "APPROVE_INTERNSHIP"
+  | "REJECT_INTERNSHIP"
+  | "CLOSE_INTERNSHIP"
+  | "CREATE_INTERNSHIP"
+  | "RESOLVE_REPORT"
+  | "DISMISS_REPORT";
+
+export type ModerationTargetType = "EMPLOYER" | "INTERNSHIP" | "REPORT";
+
+export type ModerationLogAdmin = {
+  id: number;
+  name: string | null;
+  email?: string;
+  role?: string;
+};
+
+export type AdminModerationLog = {
+  id: number;
+  adminId: number;
+  actionType: ModerationActionType;
+  targetType: ModerationTargetType;
+  targetId: number;
+  previousStatus: string | null;
+  newStatus: string | null;
+  reason: string | null;
+  createdAt: string;
+  admin: ModerationLogAdmin | null;
+};
+
+export type ModerationLogsResponse = {
+  success: boolean;
+  message: string;
+  items: AdminModerationLog[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export async function getModerationLogs(
+  token: string,
+  params: { actionType?: ModerationActionType; targetType?: ModerationTargetType; page?: number; pageSize?: number } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.actionType) qs.set("actionType", params.actionType);
+  if (params.targetType) qs.set("targetType", params.targetType);
+  if (params.page) qs.set("page", String(params.page));
+  if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request<ModerationLogsResponse>(`/admin/moderation-logs${suffix}`, "GET", undefined, token);
 }

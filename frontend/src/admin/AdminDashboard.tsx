@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, BarChart3, Briefcase, Flag, RefreshCw, Shield, Users } from "lucide-react";
-import { getDashboardStats, type DashboardStats } from "./api";
+import { Link } from "react-router-dom";
+import { AlertCircle, BarChart3, Briefcase, Flag, RefreshCw, ScrollText, Shield, Users } from "lucide-react";
+import { formatAdminApiError, formatAdminDate, getDashboardStats, getModerationLogs, type AdminModerationLog, type DashboardStats } from "./api";
 
 type Props = { token: string };
 
@@ -60,9 +61,20 @@ type LoadState =
   | { status: "error"; message: string }
   | { status: "ready"; stats: DashboardStats };
 
+type LogsState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; items: AdminModerationLog[] };
+
+function actionLabel(action: string) {
+  return action.replaceAll("_", " ");
+}
+
 export default function AdminDashboard({ token }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
+  const [logsState, setLogsState] = useState<LogsState>({ status: "loading" });
+  const [logsReloadKey, setLogsReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -79,7 +91,7 @@ export default function AdminDashboard({ token }: Props) {
         if (!active) return;
         setState({
           status: "error",
-          message: err instanceof Error ? err.message : "Unable to load dashboard statistics.",
+          message: formatAdminApiError(err, "Unable to load dashboard statistics."),
         });
       });
     return () => {
@@ -87,9 +99,30 @@ export default function AdminDashboard({ token }: Props) {
     };
   }, [token, reloadKey]);
 
+  useEffect(() => {
+    let active = true;
+    getModerationLogs(token, { page: 1, pageSize: 5 })
+      .then((res) => {
+        if (!active) return;
+        setLogsState({ status: "ready", items: Array.isArray(res.items) ? res.items : [] });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setLogsState({ status: "error", message: formatAdminApiError(err, "Unable to load recent moderation activity.") });
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, logsReloadKey]);
+
   function retry() {
     setState({ status: "loading" });
     setReloadKey((k) => k + 1);
+  }
+
+  function retryLogs() {
+    setLogsState({ status: "loading" });
+    setLogsReloadKey((k) => k + 1);
   }
 
   if (state.status === "loading") {
@@ -181,6 +214,47 @@ export default function AdminDashboard({ token }: Props) {
               : [["OPEN", "—"], ["UNDER_REVIEW", "—"], ["RESOLVED", "—"], ["DISMISSED", "—"]]
           }
         />
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Recent moderation activity</h3>
+            <p className="mt-1 text-sm text-slate-600">Latest admin actions (read-only).</p>
+          </div>
+          <Link to="/admin/moderation-logs" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-800">
+            <ScrollText size={15} /> View all activity
+          </Link>
+        </div>
+
+        {logsState.status === "loading" ? (
+          <p className="mt-4 text-sm text-slate-600">Loading recent activity...</p>
+        ) : logsState.status === "error" ? (
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+            <p className="text-sm text-red-700">{logsState.message}</p>
+            <button type="button" onClick={retryLogs} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">
+              <RefreshCw size={14} /> Retry
+            </button>
+          </div>
+        ) : logsState.items.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-600">No moderation activity recorded yet.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {logsState.items.map((log) => (
+              <li key={log.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900">
+                    {actionLabel(log.actionType)} <span className="text-slate-500">· {log.targetType} #{log.targetId}</span>
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {log.admin?.name?.trim() || "Unknown admin"} · {formatAdminDate(log.createdAt)}
+                  </p>
+                </div>
+                <span className="text-xs text-slate-500">{(log.previousStatus || "—") + " → " + (log.newStatus || "—")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

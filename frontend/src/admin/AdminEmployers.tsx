@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Building2, CheckCircle2, ExternalLink, RefreshCw, ShieldX, X } from "lucide-react";
 import {
   approveEmployer,
+  formatAdminApiError,
+  formatAdminDate,
   getEmployers,
+  isSafeHttpUrl,
   rejectEmployer,
   type AdminEmployer,
   type VerificationStatus,
 } from "./api";
-import { isSafeHttpUrl } from "./api";
 
 type Props = { token: string };
 type Filter = "ALL" | VerificationStatus;
@@ -20,12 +22,6 @@ function badgeClass(status: VerificationStatus) {
   return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
-function formatDate(value?: string) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString();
-}
 
 function Website({ url }: { url: string | null }) {
   if (!url) return <span className="text-slate-400">Not provided</span>;
@@ -64,7 +60,7 @@ export default function AdminEmployers({ token }: Props) {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load employers.");
+        setError(formatAdminApiError(err, "Unable to load employers."));
         setItems([]);
       })
       .finally(() => {
@@ -187,8 +183,8 @@ export default function AdminEmployers({ token }: Props) {
                     <div><dt className="text-slate-500">Company website</dt><dd className="font-medium text-slate-900"><Website url={emp.companyWebsite} /></dd></div>
                     <div><dt className="text-slate-500">Registration number</dt><dd className="font-medium text-slate-900">{emp.registrationNumber || <span className="text-slate-400">Not provided</span>}</dd></div>
                     <div className="sm:col-span-2"><dt className="text-slate-500">Company address</dt><dd className="font-medium text-slate-900">{emp.companyAddress || <span className="text-slate-400">Not provided</span>}</dd></div>
-                    <div><dt className="text-slate-500">Requested/created</dt><dd className="text-slate-700">{formatDate(emp.createdAt)}</dd></div>
-                    <div><dt className="text-slate-500">Last updated</dt><dd className="text-slate-700">{formatDate(emp.updatedAt)}</dd></div>
+                    <div><dt className="text-slate-500">Requested/created</dt><dd className="text-slate-700">{formatAdminDate(emp.createdAt)}</dd></div>
+                    <div><dt className="text-slate-500">Last updated</dt><dd className="text-slate-700">{formatAdminDate(emp.updatedAt)}</dd></div>
                   </dl>
                 </div>
                 <div className="flex shrink-0 flex-row gap-2 lg:flex-col">

@@ -3,6 +3,9 @@ import AdminLayout from "../admin/AdminLayout";
 import AdminDashboard from "../admin/AdminDashboard";
 import AdminEmployers from "../admin/AdminEmployers";
 import AdminInternships from "../admin/AdminInternships";
+import AdminCreateInternship from "../admin/AdminCreateInternship";
+import AdminReports from "../admin/AdminReports";
+import AdminModerationLogs from "../admin/AdminModerationLogs";
 import { useCallback, useEffect, useState } from "react";
 import { Route, Navigate, Link } from "react-router-dom";
 import { LoaderCircle, RefreshCw } from "lucide-react";
@@ -386,6 +389,9 @@ export function useAccountRoutes() {
             <Route index element={<AdminDashboard token={session.token} />} />
             <Route path="employers" element={<AdminEmployers token={session.token} />} />
             <Route path="internships" element={<AdminInternships token={session.token} />} />
+            <Route path="internships/new" element={<AdminCreateInternship token={session.token} />} />
+            <Route path="reports" element={<AdminReports token={session.token} />} />
+            <Route path="moderation-logs" element={<AdminModerationLogs token={session.token} />} />
             <Route
               path="account"
               element={<AdminAccess user={session.user} signOut={logout} />}

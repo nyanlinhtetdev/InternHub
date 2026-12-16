@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { BriefcaseBusiness, Building2, LayoutDashboard, ShieldCheck, LogOut } from "lucide-react";
+import { BriefcaseBusiness, Building2, Flag, LayoutDashboard, ScrollText, ShieldCheck, LogOut } from "lucide-react";
 
 type Props = {
   adminName: string;
@@ -59,6 +59,20 @@ export default function AdminLayout({ adminName, onSignOut }: Props) {
               Internships
             </NavLink>
             <NavLink
+              to="/admin/reports"
+              className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkIdle}`}
+            >
+              <Flag size={16} />
+              Reports
+            </NavLink>
+            <NavLink
+              to="/admin/moderation-logs"
+              className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkIdle}`}
+            >
+              <ScrollText size={16} />
+              Moderation Logs
+            </NavLink>
+            <NavLink
               to="/admin/account"
               className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkIdle}`}
             >
@@ -67,7 +81,7 @@ export default function AdminLayout({ adminName, onSignOut }: Props) {
             </NavLink>
           </nav>
           <p className="mt-4 px-3 text-xs text-slate-500">
-            Moderation tools (employers, internships, reports, logs) will appear here as slices are enabled.
+            Read-only moderation audit history is available in Moderation Logs.
           </p>
         </aside>
 

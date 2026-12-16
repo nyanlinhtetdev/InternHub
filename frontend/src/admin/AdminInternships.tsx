@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   BriefcaseBusiness,
@@ -12,7 +13,10 @@ import {
 } from "lucide-react";
 import {
   closeInternship,
+  formatAdminApiError,
+  formatAdminDate,
   getInternships,
+  isDeadlineExpired,
   isSafeHttpUrl,
   rejectInternship,
   type AdminInternship,
@@ -33,18 +37,6 @@ function statusClass(status: InternshipStatus) {
   return "bg-slate-50 text-slate-600 border-slate-200";
 }
 
-function formatDate(value?: string) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString();
-}
-
-function isExpired(value?: string) {
-  if (!value) return false;
-  const d = new Date(value);
-  return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
-}
 
 function SourceLink({ url }: { url: string | null }) {
   if (!url) return <span className="text-slate-400">Not provided</span>;
@@ -83,7 +75,7 @@ export default function AdminInternships({ token }: Props) {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load internships.");
+        setError(formatAdminApiError(err, "Unable to load internships."));
         setItems([]);
       })
       .finally(() => {
@@ -122,7 +114,7 @@ export default function AdminInternships({ token }: Props) {
       refresh();
     } catch (err: unknown) {
       const status = (err as { status?: number }).status;
-      const message = err instanceof Error ? err.message : "Unable to update internship.";
+      const message = formatAdminApiError(err, "Unable to update internship.");
       if (status === 409) {
         setNotice({ type: "error", text: `Conflict or invalid transition: ${message} Refreshing list.` });
         setConfirm(null);
@@ -137,9 +129,17 @@ export default function AdminInternships({ token }: Props) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Internship Moderation</h2>
-        <p className="mt-1 text-sm text-slate-600">Review submitted internships. Reject pending listings or close approved listings.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">Internship Moderation</h2>
+          <p className="mt-1 text-sm text-slate-600">Review submitted internships. Reject pending listings or close approved listings.</p>
+        </div>
+        <Link
+          to="/admin/internships/new"
+          className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          New Internship
+        </Link>
       </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -197,7 +197,7 @@ export default function AdminInternships({ token }: Props) {
       ) : (
         <div className="space-y-4">
           {items.map((internship) => {
-            const expired = isExpired(internship.deadline);
+            const expired = isDeadlineExpired(internship.deadline);
             return (
               <article key={internship.id} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -225,7 +225,7 @@ export default function AdminInternships({ token }: Props) {
                         <dt className="text-slate-500">Deadline</dt>
                         <dd className={`font-medium ${expired ? "text-red-700" : "text-slate-900"}`}>
                           <CalendarClock size={13} className="mr-1 inline" />
-                          {formatDate(internship.deadline)}{expired ? " (expired)" : ""}
+                          {formatAdminDate(internship.deadline)}{expired ? " (expired)" : ""}
                         </dd>
                       </div>
                       <div className="sm:col-span-2">

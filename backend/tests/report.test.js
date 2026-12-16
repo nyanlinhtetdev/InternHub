@@ -711,3 +711,47 @@ test("Duplicate report race is mapped to DUPLICATE_REPORT when DB unique constra
   assert.equal(res.body.success, false);
   assert.match(res.body.message, /already reported/i);
 });
+
+test("Admin moderation logs listing returns 500 when query fails", async () => {
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    prismaMock.moderationLog.findMany = async () => { throw new Error("DB unavailable"); };
+    prismaMock.$transaction = async (arg) => Promise.all(arg);
+
+    const req = { query: {} };
+    const res = createResponse();
+    await adminController.listModerationLogs(req, res);
+
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.success, false);
+    assert.equal(res.body.message, "Internal server error");
+  } finally {
+    console.error = orig;
+  }
+});
+
+test("Admin dashboard stats returns 500 when report stats query fails (migration/dependency failure)", async () => {
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    // Simulate missing Report table / report query failure.
+    prismaMock.user = { count: async () => 1, groupBy: async () => [] };
+    prismaMock.employerProfile = { count: async () => 0, groupBy: async () => [] };
+    prismaMock.internship = { count: async () => 0, groupBy: async () => [] };
+    prismaMock.bookmark = { count: async () => 0 };
+    prismaMock.report.count = async () => { throw new Error("relation \"Report\" does not exist"); };
+    prismaMock.report.groupBy = async () => [];
+    prismaMock.$transaction = async (arg) => Promise.all(arg);
+
+    const req = {};
+    const res = createResponse();
+    await adminController.getDashboardStats(req, res);
+
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.success, false);
+    assert.equal(res.body.message, "Internal server error");
+  } finally {
+    console.error = orig;
+  }
+});
