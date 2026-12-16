@@ -101,12 +101,10 @@ model Internship {
   bookmarks Bookmark[]
   employerId Int?
 
-  employer EmployerProfile? @relation(
-    fields: [employerId],
-    references: [id]
-  )
+  employer EmployerProfile? @relation(fields: [employerId], references: [id])
 
   @@index([status, deadline])
+  @@index([employerId])
 }
 
 model Bookmark {
