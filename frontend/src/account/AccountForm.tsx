@@ -1,4 +1,4 @@
-﻿import PasswordStrength from "./PasswordStrength";
+import PasswordStrength from "./PasswordStrength";
 import { request, ApiError, type Session } from "./api";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -184,7 +184,7 @@ export default function AccountForm({
           response.user.role === "ADMIN"
             ? "/admin"
             : response.user.role === "USER"
-              ? "/internships"
+              ? "/"
               : "/employer-status",
           {
           replace: true,
@@ -407,3 +407,4 @@ export default function AccountForm({
     </main>
   );
 }
+
