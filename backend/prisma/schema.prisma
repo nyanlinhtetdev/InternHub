@@ -66,6 +66,8 @@ model EmployerProfile {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  internships Internship[]
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -97,6 +99,12 @@ model Internship {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   bookmarks Bookmark[]
+  employerId Int?
+
+  employer EmployerProfile? @relation(
+    fields: [employerId],
+    references: [id]
+  )
 
   @@index([status, deadline])
 }
