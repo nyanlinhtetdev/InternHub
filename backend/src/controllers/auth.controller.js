@@ -1,4 +1,5 @@
 const authService = require("../services/auth.service");
+const { SESSION_COOKIE_NAME, sessionCookieOptions } = require("../config/cookie");
 const { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } = require("../config/password");
 
 // ==========================================
@@ -220,12 +221,9 @@ const login = async (req, res) => {
     }
 
     // Set HTTP-only session cookie
-    res.cookie("internhub_session", result.sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, {
+      ...sessionCookieOptions,
       expires: result.expiresAt,
-      path: "/api/auth",
     });
 
     // Prevent caching authentication responses
@@ -275,12 +273,7 @@ const logout = async (req, res) => {
     );
 
     // Clear the authentication cookie
-    res.clearCookie("internhub_session", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/api/auth",
-    });
+    res.clearCookie(SESSION_COOKIE_NAME, sessionCookieOptions);
 
     res.set("Cache-Control", "no-store");
 
@@ -306,7 +299,7 @@ const restoreSession = async (req, res) => {
     res.set("Cache-Control", "no-store");
 
     // Read the HTTP-only session cookie
-    const sessionToken = req.cookies?.internhub_session;
+    const sessionToken = req.cookies?.[SESSION_COOKIE_NAME];
 
     if (!sessionToken) {
       return res.status(401).json({
@@ -321,12 +314,7 @@ const restoreSession = async (req, res) => {
     );
 
     if (!result) {
-      res.clearCookie("internhub_session", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/api/auth",
-      });
+      res.clearCookie(SESSION_COOKIE_NAME, sessionCookieOptions);
 
       return res.status(401).json({
         success: false,
