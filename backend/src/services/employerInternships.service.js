@@ -27,9 +27,9 @@ function content(body, editing = false) {
     if (![null, "REMOTE", "ONSITE"].includes(body.workType)) fields.workType = "Select Remote or Onsite.";
     else data.workType = body.workType;
   }
-  if ("noExperienceRequired" in body) {
-    if (typeof body.noExperienceRequired !== "boolean") fields.noExperienceRequired = "Use true or false.";
-    else data.noExperienceRequired = body.noExperienceRequired;
+  // Accept older clients' booleans, but never let them override the internship policy.
+  if ("noExperienceRequired" in body && typeof body.noExperienceRequired !== "boolean") {
+    fields.noExperienceRequired = "Use true or false.";
   }
   if ("deadline" in body) {
     const value = body.deadline;
@@ -57,7 +57,7 @@ async function create(userId, body) {
   const data = content(body);
   const owner = await company(prisma, userId);
   const internship = await prisma.internship.create({
-    data: { ...data, employerId: owner.id, companyName: owner.companyName, status: "DRAFT" },
+    data: { ...data, noExperienceRequired: true, employerId: owner.id, companyName: owner.companyName, status: "DRAFT" },
   });
   return { internship: present(internship, owner) };
 }
@@ -192,6 +192,7 @@ async function change(userId, id, action, body) {
       if (!result.count) throw conflict;
       return { deleted: true };
     }
+    if (acceptsContent) data.noExperienceRequired = true;
     if (action === "submit") {
       validateSubmission({ ...row, ...data });
       data.companyName = owner.companyName;

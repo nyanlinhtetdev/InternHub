@@ -16,9 +16,11 @@ export type Session = {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  fields?: Record<string, string>;
+  constructor(status: number, message: string, fields?: Record<string, string>) {
     super(message);
     this.status = status;
+    this.fields = fields;
   }
 }
 
@@ -81,7 +83,7 @@ async function read<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.success)
     throw new ApiError(res.status, data?.message ||
-      (res.status === 413 ? "CV must be 5 MB or smaller." : "Unable to complete your request."));
+      (res.status === 413 ? "CV must be 5 MB or smaller." : "Unable to complete your request."), data?.fields);
   return data as T;
 }
 

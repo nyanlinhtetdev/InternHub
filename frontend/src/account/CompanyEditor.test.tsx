@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -19,7 +20,7 @@ const company = {
 test('CO-02: cancelling an edit restores the saved company name', async () => {
   const user = userEvent.setup()
   const onSaved = vi.fn()
-  render(<CompanyEditor company={company} token="unused" onSaved={onSaved} />)
+  render(<MemoryRouter initialEntries={["/employer/company"]}><CompanyEditor company={company} token="unused" onSaved={onSaved} /></MemoryRouter>)
   await user.click(screen.getByRole('button', { name: 'Edit profile' }))
   const input = screen.getByRole('textbox', { name: 'Company name' })
   expect(input).toHaveValue(company.companyName)
@@ -50,7 +51,7 @@ test('UI-01: a failed save preserves input and an authenticated retry succeeds',
   )
   expect(await restoreSession()).toEqual(session)
   const onSaved = vi.fn()
-  render(<CompanyEditor company={company} token={session.token} onSaved={onSaved} />)
+  render(<MemoryRouter initialEntries={["/employer/company"]}><CompanyEditor company={company} token={session.token} onSaved={onSaved} /></MemoryRouter>)
   await user.click(screen.getByRole('button', { name: 'Edit profile' }))
   const input = screen.getByRole('textbox', { name: 'Company name' })
   await user.clear(input)

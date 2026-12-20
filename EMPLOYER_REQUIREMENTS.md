@@ -4,7 +4,7 @@
 
 ## Development tracker
 
-**Resume at Phase 8.** Start with the failing NAV-01 routing test below. Mock session restoration and the pending employer profile before implementing portal routing.
+**Phase 10 complete. Phase 11 deferred.** Keep applicant controls and metrics hidden until Person 3 delivers the application module and the team agrees on permissions and status transitions.
 
 | Order | Development task | Status |
 |---|---|---|
@@ -15,19 +15,38 @@
 | 5 | Implement internship management backend using TDD | Complete |
 | 6 | Implement dashboard statistics backend | Complete |
 | 7 | Set up frontend testing infrastructure | Complete |
-| 8 | Implement employer layout and routing | **Next** |
-| 9 | Implement dashboard and company profile UI | Planned |
-| 10 | Implement internship management UI | Planned |
+| 8 | Implement employer layout and routing | Complete |
+| 9 | Implement dashboard and company profile UI | Complete |
+| 10 | Implement internship management UI | Complete |
 | 11 | Integrate applicant management when the application module is ready | Waiting on Person 3 |
 | 12 | Complete end-to-end testing | Planned |
 
 GitHub Actions can be introduced now that the first test suite is working. CI setup remains optional and is still pending.
 
+### Phase 10 handoff
+
+- [x] [My Internships](frontend/src/account/EmployerInternships.tsx) supports filtered list and detail URLs, pagination and confirmed state changes. The [editor](frontend/src/account/InternshipEditor.tsx) uses local deadlines, saves incomplete drafts and reuses the saved ID on submission retry. Stale saves preserve input until explicit reload.
+- [x] All 30 frontend tests and 69 backend tests passed locally, along with frontend lint and production build. Headless Chrome checked desktop and mobile views, conflict handling, Myanmar time conversion and submission retry using mocked API responses.
+- [x] APP-06 is covered by [listing tests](frontend/src/account/EmployerInternships.test.tsx). No applicant information or actions appear. Direct applicant URLs do not fetch student data.
+- [ ] Phase 11 needs Person 3's application records linked to internships, submission API, agreed status transitions, submitted profile fields and authorized CV access. Complete LIST-03 applicant counts, DASH-04, APP-01 through APP-05 and application checks for CLS-01/02 after integration. Admin review checks remain with Person 5.
+
+### Phase 9 handoff
+
+- [x] Dashboard loads the five counts and recent listings from the employer dashboard API. Company Profile supports the dedicated edit URL, validation, cancel, save and explicit resubmission. Verification refreshes on entry and focus.
+- [x] All 17 frontend tests, lint and the production build passed. Local headless Chrome checks used mock API responses at desktop and mobile widths. Verified keyboard menu, edit, save and resubmission. Deployed cookies and live data remain for end-to-end testing.
+- [x] Phase 10 connected the dashboard links to the internship pages.
+
+### Phase 8 handoff
+
+- [x] [Employer layout](frontend/src/account/EmployerLayout.tsx) and [routing tests](frontend/src/account/EmployerRoutes.test.tsx) cover the employer entry points, role guards, keyboard navigation, nested session restoration, token renewal, settings, password change and logout. All 12 frontend tests, lint and the production build passed.
+- [x] Phase 9 dashboard and dedicated company edit route implemented and browser checked.
+- [x] Phase 10 replaced the internship placeholder with list, create, detail and edit pages.
+
 ### Phase 7 handoff
 
 - [x] Vitest runs React Testing Library and user-event in jsdom. The two [company editor tests](frontend/src/account/CompanyEditor.test.tsx) cover cancellation and retry after a failed authenticated save. Frontend lint and production build passed.
 - [x] Use [server and apiUrl](frontend/src/test/server.ts) with MSW handlers registered via server.use() before rendering. Tests target https://internhub.test/api. Unmocked HTTP requests fail the test. [Setup](frontend/src/test/setup.ts) cleans up rendered components, resets handlers and restores the root URL after each test.
-- [ ] Keep NAV-01 for Phase 8. The editor tests do not cover full portal navigation or browser cookies.
+- [x] NAV-01 now passes in jsdom. Browser cookies still require end-to-end verification.
 
 From the repository root on a fresh checkout, install dependencies with `npm.cmd --prefix frontend ci`. No running API or database is required.
 
@@ -43,13 +62,13 @@ npm.cmd --prefix frontend run build
 - [x] GET `/api/employer/dashboard` requires an employer bearer token. All 69 backend tests passed locally, including three [dashboard tests](backend/tests/employer/integration/dashboard.test.js).
 - [x] The response includes `success`, `companyName`, `verificationStatus`, `canCreateDraft`, `canSubmit`, `counts` and `recent`. Counts cover active, pending, drafts, closed and expired. Active requires current company approval and an approved listing with a future deadline. Only elapsed approved listings count as expired.
 - [x] Recent includes up to five owned posts across all states, newest creation first with descending ID as the tie-breaker. Each includes id, title, deadline, createdAt, status, displayStatus, version and actions.
-- [ ] Phase 9 renders the verification notice, count cards, detail links, View All and empty state. Keep applicant metrics omitted until Phase 11.
+- [x] Phase 9 renders the verification notice, counts, links and empty state.
 
 ### Phase 5 handoff
 
 - [x] All 66 backend tests passed locally, including six new [internship API tests](backend/tests/employer/integration/internships.test.js). No new migration required.
 - [x] Employer APIs enforce ownership and current permissions. Keep UI and cross-module checks pending until their own phases.
-- [ ] Phase 10 should render actions from the API on My Internships and details. Show Edit for drafts, Withdraw & Edit for pending and Revise & Edit for rejected. Confirm withdrawal, closing and deletion. Wait for a successful withdrawal or revision before opening the editor. Approved posts never show Edit.
+- [x] The entire row opens details from My Internships and Recent internships. Show management actions only on the detail page. Show Edit for drafts, Withdraw & Edit for pending and Revise & Edit for rejected. Confirm withdrawal, closing and deletion. Wait for a successful withdrawal or revision before opening the editor. Approved posts never show Edit.
 - [ ] On a 409 reload the current listing separately, preserve unsaved form input and explain the current status. Never retry automatically with a newer version.
 
 ### Phase 4 handoff
@@ -64,7 +83,7 @@ npm.cmd --prefix frontend run build
 - [x] Read and update the signed-in employer's own profile and handle rejected-company resubmission. See [integration tests](backend/tests/employer/integration/profile.test.js).
 - [x] Profile edits preserve approval and listing visibility. The API logs actual changes and rejected-company resubmissions.
 - [x] Verified 13 employer tests and 43 existing backend tests. Frontend production build and targeted ESLint checks passed.
-- [ ] Phase 9 should carry the inline employer editor from `/employer-status` into the portal. Verify the employer screen in a browser.
+- [x] The company editor is available through the portal.
 - [ ] Coordinate audit history and manual deactivation with Person 5, discovery with Person 2 and application eligibility with Person 3.
 
 An employer can maintain a company profile, prepare an internship privately, submit it for review, and manage applicants from that internship. The portal uses the same website and sign-in system as the job seeker and admin areas.
@@ -96,35 +115,35 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 
 **User story** — As an employer, I want to reach my recruitment workspace after login and see which actions are available to my company.
 
-- [ ] **NAV-01** An employer who signs in or visits `/` reaches `/employer/dashboard`, including pending and rejected employers. Wait for session restoration before deciding where to redirect.
-- [ ] **NAV-02** The logo and Dashboard link open the dashboard. Existing links to `/employer-status` redirect there. Guest, job seeker and admin landing behavior remains unchanged.
-- [ ] **NAV-03** A signed-out visitor opening an employer URL reaches login. A signed-in job seeker or admin reaches their own home. Neither sees employer data.
-- [ ] **NAV-04** The shared layout offers Dashboard, My Internships, Post Internship, Company Profile, Settings and Sign Out. Show the current section and provide keyboard-accessible mobile navigation.
-- [ ] **NAV-05** A refresh on an authorized nested page restores the same page when the session is valid. Use the shared API client for token renewal and sign-out.
-- [ ] **ACC-01** `/employer/settings` shows the contact name, work email and a link to the existing change-password flow. Keep email read-only.
-- [ ] **ACC-02** Signing out clears the current session. Protected pages remain inaccessible after Back or refresh. A successful password change follows the existing sign-in-again flow.
+- [x] **NAV-01** An employer who signs in or visits `/` reaches `/employer/dashboard`, including pending and rejected employers. Wait for session restoration before deciding where to redirect.
+- [x] **NAV-02** The logo and Dashboard link open the dashboard. The employer portal root `/employer` opens the dashboard, which displays company verification status. Guest, job seeker and admin landing behavior remains unchanged.
+- [x] **NAV-03** A signed-out visitor opening an employer URL reaches login. A signed-in job seeker or admin reaches their own home. Neither sees employer data.
+- [x] **NAV-04** The shared layout offers Dashboard, My Internships, Post Internship, Company Profile, Settings and Sign Out. Show the current section and provide keyboard-accessible mobile navigation. Keep visible focus outlines and omit hover underlines throughout the employer portal.
+- [x] **NAV-05** A refresh on an authorized nested page restores the same page when the session is valid. Use the shared API client for token renewal and sign-out.
+- [x] **ACC-01** `/employer/settings` shows the contact name, work email and a link to the existing change-password flow. Keep email read-only.
+- [x] **ACC-02** Signing out clears the current session. Protected pages remain inaccessible after Back or refresh. A successful password change follows the existing sign-in-again flow.
 - [ ] **UI-01** Each data page handles loading, no results and request failure separately. Allow retry, retain unsaved input after failed saves and prevent duplicate submissions while a request is pending.
 
 ## 3. Company profile and verification
 
 **User story** — As an employer, I want to keep my company information current without waiting for another approval. As an admin, I want to see what changed and deactivate a company if necessary.
 
-- [ ] **CO-01** `/employer/company` displays the signed-in employer's company name, address, website or social URL, optional registration number, contact name, work email, registration date and verification status.
-- [ ] **CO-02** `/employer/company/edit` prefills the editable details. Require nonblank company name, contact name and address, and a valid HTTP(S) website or social URL. Cancel leaves persisted data unchanged.
+- [x] **CO-01** `/employer/company` displays the signed-in employer's company name, address, website or social URL, optional registration number, contact name, work email, registration date and verification status.
+- [x] **CO-02** `/employer/company/edit` prefills the editable details. Require nonblank company name, contact name and address, and a valid HTTP(S) website or social URL. Cancel leaves persisted data unchanged.
 - [x] **CO-03** Save only allowed fields. The server derives identity from the session and prevents changes to ownership, role or approval through profile input.
-- [ ] **CO-04** Show an under-review notice for `PENDING`, a verified badge for `APPROVED`, and corrective instructions for `REJECTED`. If status cannot be loaded, show Retry and withhold approval-only actions.
-- [ ] **CO-05** Fetch current verification on entry and tab focus. Reflect admin decisions without forcing logout. The API checks current permissions on every protected action.
+- [x] **CO-04** Show an under-review notice for `PENDING`, a verified badge for `APPROVED`, and corrective instructions for `REJECTED`. If status cannot be loaded, show Retry and withhold approval-only actions.
+- [x] **CO-05** Fetch current verification on entry and tab focus. Reflect admin decisions without forcing logout. The API checks current permissions on every protected action.
 - [x] **CO-06** Valid edits to company name, address, website, registration number or contact name take effect immediately. Preserve the current verification status. An approved employer keeps posting and applicant access. Existing listings, bookmarks and applications remain available under their normal rules. No review confirmation or resubmission is required.
-- [ ] **CO-07** A rejected company can correct details and explicitly resubmit. Only admins can approve or reject. A company resubmission never approves a listing.
+- [x] **CO-07** A rejected company can correct details and explicitly resubmit. Only admins can approve or reject. A company resubmission never approves a listing.
 - [x] **CO-08** Save each successful profile change and its audit entry in one transaction. Record company ID, actor ID, timestamp and the old and new values of changed fields only. Skip unchanged or failed saves. Exclude passwords, tokens and unrelated account data.
 - [ ] **CO-09** (Person 5) Admins can inspect a company's audit history newest first, including who changed each field and when. Employers cannot alter or delete audit history. Restrict the audit history endpoint to admins.
 - [ ] **CO-10** (Person 5) Only an explicit admin deactivation can withdraw an approved company's verification. Record the admin action in the audit log. While deactivated, block recruitment actions and new applications, hide the company's listings from discovery and preserve existing records. A profile edit, including a concurrent save, must never undo deactivation.
 
 ## 4. Dashboard
 
-- [ ] **DASH-01** Show the company name, verification notice and actions available for that company. Unverified employers can save drafts and see why submission is unavailable.
-- [ ] **DASH-02** Count only owned listings. Active means approved with a future deadline and a verified company. Show pending review, drafts, closed and expired separately.
-- [ ] **DASH-03** Show up to five most recently created internships with status and links to details. View All opens My Internships. A company with no listings sees a create-draft action.
+- [x] **DASH-01** Show the company name, verification notice and actions available for that company. Unverified employers can save drafts and see why submission is unavailable.
+- [x] **DASH-02** Count only owned listings. Active means approved with a future deadline and a verified company. Show pending review, drafts, closed and expired separately.
+- [x] **DASH-03** Show up to five most recently created internships with status and links to details. View All opens My Internships. A company with no listings sees a create-draft action.
 - [ ] **DASH-04** After application integration, approved companies see total applications, submissions awaiting initial review and five recent applications linked to their respective listings. Count applications, so two submissions from one person to different listings count twice.
 - [x] **DASH-05** Omit applicant metrics until real data is available. Never expose applicant information or counts to unverified employers.
 
@@ -132,22 +151,22 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 
 ### My Internships
 
-- [ ] **LIST-01** `/employer/internships` lists only internships owned by the signed-in employer profile. Never infer ownership from a company name or claim unowned curated listings.
-- [ ] **LIST-02** Support title search, filtering by status, newest first and ten results per page. Changing filters resets pagination. Returning from details restores the previous filters and page.
-- [ ] **LIST-03** Show title, location, work type, deadline, status and permitted actions. Omit missing draft details. Show applicant counts and Manage Applicants when eligible.
-- [ ] **LIST-04** `/employer/internships/:id` shows the saved content, status and permitted actions. The server enforces the same ownership and state rules for direct requests.
+- [x] **LIST-01** `/employer/internships` lists only internships owned by the signed-in employer profile. Never infer ownership from a company name or claim unowned curated listings.
+- [x] **LIST-02** Support title search, filtering by status, newest first and ten results per page. Changing filters resets pagination. Returning from details restores the previous filters and page.
+- [ ] **LIST-03** Show title, location, work type, deadline and status. Make each row a keyboard-accessible link with a pointer cursor. Keep management actions on the detail page. Omit missing draft details. Show applicant counts and Manage Applicants when eligible.
+- [x] **LIST-04** `/employer/internships/:id` shows the saved content, status and permitted actions. The server enforces the same ownership and state rules for direct requests.
 
 ### Drafts and submission
 
-- [ ] **DFT-01** `/employer/internships/create` offers Save as Draft and Submit for Review. A title-only save creates a private `DRAFT` at version 1. The server supplies the employer profile ID and company name.
-- [ ] **DFT-02** `/employer/internships/:id/edit` loads an owned draft. Saving and reopening preserves the entered values. Direct edit URLs for other states show the current status and safe next action.
-- [ ] **DFT-03** The owner can delete a draft after confirmation. Cancel keeps it. Published, closed and submitted listings cannot be permanently deleted by employers.
+- [x] **DFT-01** `/employer/internships/create` offers Save as Draft and Submit for Review. A title-only save creates a private `DRAFT` at version 1. The server supplies the employer profile ID and company name.
+- [x] **DFT-02** `/employer/internships/:id/edit` loads an owned draft. Saving and reopening preserves the entered values. Direct edit URLs for other states show the current status and safe next action.
+- [x] **DFT-03** The owner can delete a draft after confirmation. Cancel keeps it. Published, closed and submitted listings cannot be permanently deleted by employers.
 - [ ] **DFT-04** Drafts never appear in job seeker searches, public details, saved-listing content or the admin review queue.
-- [ ] **SUB-01** Submission requires current company approval, title, location, supported work type, description, requirements and a future deadline. Include the no-experience-required flag. Display field errors without losing input.
-- [ ] **SUB-02** Validate again on the server. Save valid content and transition to `PENDING` together. Submitting directly from creation must not leave duplicate listings. Store deadline instants in UTC and show a clearly labelled local time.
-- [ ] **SUB-03** Pending listings show Withdraw & Edit. Explain that the listing leaves the review queue and requires resubmission. Cancel does nothing. Only open the editor after the server confirms withdrawal to `DRAFT`.
-- [ ] **SUB-04** Revise & Edit returns a rejected listing to draft. Resubmission follows the same validation and review rules as a new submission.
-- [ ] **SUB-05** Approved, closed, removed and expired listings cannot be edited. Hiding buttons and directly calling the API must produce consistent results.
+- [x] **SUB-01** Submission requires current company approval, title, location, supported work type, description, requirements and a future deadline. The server sets noExperienceRequired to true for employer posts. Omit the checkbox. Display field errors without losing input.
+- [x] **SUB-02** Validate again on the server. Save valid content and transition to `PENDING` together. Submitting directly from creation must not leave duplicate listings. Interpret input in Myanmar time (Asia/Yangon, UTC+06:30), store the corresponding UTC instant and display deadlines in Myanmar time on every device.
+- [x] **SUB-03** Pending listings show Withdraw & Edit. Explain that the listing leaves the review queue and requires resubmission. Cancel does nothing. Only open the editor after the server confirms withdrawal to `DRAFT`.
+- [x] **SUB-04** Revise & Edit returns a rejected listing to draft. Resubmission follows the same validation and review rules as a new submission.
+- [x] **SUB-05** Approved, closed, removed and expired listings cannot be edited. Hiding buttons and directly calling the API must produce consistent results.
 
 ### Lifecycle and visibility
 
@@ -170,7 +189,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 
 - [ ] **VER-01** Return the listing version with employer and admin detail responses. The client sends the version originally displayed when requesting a change. Reject missing or invalid versions.
 - [ ] **VER-02** Check the expected version, permitted current status and ownership where applicable in the same database write. Increment the version once for each successful content or status change. A failed write leaves the listing unchanged.
-- [ ] **VER-03** If approval wins before withdrawal, show the approved listing and explain why editing is unavailable before opening the editor. If withdrawal wins, the admin cannot approve the draft.
+- [x] **VER-03** If approval wins before withdrawal, show the approved listing and explain why editing is unavailable before opening the editor. If withdrawal wins, the admin cannot approve the draft.
 - [ ] **VER-04** If the admin reads version 1, the employer withdraws, edits and resubmits, approval of version 1 fails even though the listing is pending again. Require a fresh review. Never silently retry approval with a newer version.
 - [ ] **VER-05** When two tabs save the same version, only one succeeds. Preserve the other tab's unsaved input and offer to reload the current record. Two simultaneous admin decisions also produce only one successful change.
 
@@ -183,7 +202,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 - [ ] **APP-03** Open applicant details in a side panel. Show submitted information and authorized CV access when available. Closing the panel preserves the current list position and filters.
 - [ ] **APP-04** Allow valid application status changes. Persist the decision and update the list, dashboard counts and job seeker's application history. Reject invalid transitions without changing the previous status.
 - [ ] **APP-05** Approved employers can continue reviewing after closure or expiry. Verify company ownership and that the application belongs to the requested internship on every read, update and CV request.
-- [ ] **APP-06** Keep applicant actions unavailable until the shared application API exists. Do not expose a job seeker's private profile or reuse the account owner's personal CV endpoint for employer access.
+- [x] **APP-06** Keep applicant actions unavailable until the shared application API exists. Do not expose a job seeker's private profile or reuse the account owner's personal CV endpoint for employer access.
 
 ## 7. API and database agreement
 
@@ -202,7 +221,7 @@ Proposed Express routes share the prefix `/api/employer`. Reuse the existing aut
 | PATCH | `/internships/:id/applicants/:applicationId/status` | Record a hiring decision |
 
 - [x] **API-01** Test missing authentication (401), wrong role or missing company approval (403), absent or other-company resources (404), invalid inputs (400) and stale versions or invalid state transitions (409). Provide a useful message without disclosing another company's data.
-- [ ] **API-02** For Submit for Review on a new form, create the draft once, then submit its returned ID and version. If submission fails, retain the saved draft and reuse its ID on retry.
+- [x] **API-02** For Submit for Review on a new form, create the draft once, then submit its returned ID and version. If submission fails, retain the saved draft and reuse its ID on retry.
 - [x] **DB-01** Reuse the existing nullable `employerId` relation and index. Keep legacy curated listings working. Newly created employer listings always have an owner.
 - [x] **DB-02** Add `DRAFT` and an integer `version` initialized to 1. Explicitly create employer drafts as DRAFT. Preserve existing statuses and the current database default for other creation paths.
 - [x] **DB-03** Support incomplete drafts by allowing missing location, work type, description, requirements and deadline. Require them before submission. Test that discovery never exposes incomplete drafts and existing complete listings remain usable.
@@ -226,7 +245,7 @@ All paths below use the `/api/employer` prefix. A listing includes `version`, pe
 
 - `GET /internships?title=dev&status=DRAFT&page=1` returns `{ success, items, total, page, pageSize }`. Omit filters for all owned posts. APPROVED filters future deadlines and EXPIRED filters elapsed approved listings.
 - `POST /internships` creates a draft (201). `GET /internships/:id` reads it. `PUT /internships/:id` saves supplied draft fields with the displayed version. Each returns `{ success, internship }`.
-- Content fields are title, location, workType, description, requirements, deadline (ISO timestamp with offset or Z) and noExperienceRequired (boolean). Only title is required to create a draft. Send null to clear optional text, work type or deadline.
+- Content fields are title, location, workType, description, requirements and deadline (ISO timestamp with offset or Z). Only title is required to create a draft. Send null to clear optional text, work type or deadline.
 - `PATCH /internships/:id/submit` accepts version plus optional content and validates the merged listing before saving and entering review. On a new form create once, retain the returned ID and version, then submit. On validation errors use `fields` and retry against that same draft.
 - PATCH actions withdraw, revise and close take only `{ version }`. DELETE on the listing also takes `{ version }` and returns `{ success, deleted }`.
 

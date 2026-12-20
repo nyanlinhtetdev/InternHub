@@ -5,6 +5,8 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 
 import AccountForm from "./AccountForm";
 import Profile from "./Profile";
+import EmployerInternships from "./EmployerInternships";
+import EmployerLayout from "./EmployerLayout";
 import EmployerStatus from "./EmployerStatus";
 
 
@@ -28,6 +30,7 @@ export function useAccountRoutes() {
 
   const [signingOut, setSigningOut] = useState(false);
 
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
 
   // Listen for automatic session updates
@@ -82,17 +85,10 @@ export function useAccountRoutes() {
 
   // Store a successful login
   const handleLogin = useCallback((userSession: Session) => {
+    setPasswordChanged(false);
     set(userSession);
     setRestoreError(false);
     setLogoutError(false);
-  }, []);
-
-  // Clear local session after password change
-  const clearLocalSession = useCallback(() => {
-    set(null);
-    setRestoreError(false);
-    setLogoutError(false);
-    setSigningOut(false);
   }, []);
 
   // Revoke the current session
@@ -356,10 +352,12 @@ export function useAccountRoutes() {
               key="change"
               mode="change"
               session={session}
-              signOut={clearLocalSession}
+              onPasswordChanged={() => setPasswordChanged(true)}
             />
           ) : (
-            login
+            <Navigate replace to="/login" state={passwordChanged
+              ? { notice: "Password changed. Please sign in again." }
+              : null} />
           )
         }
       />
@@ -381,24 +379,21 @@ export function useAccountRoutes() {
         }
       />
 
-      {/* Employer Account */}
-      <Route
-        path="/employer/dashboard"
-        element={
-          !session ? (
-            login
-          ) : !employer ? (
-            <Navigate replace to={accountHome} />
-          ) : (
-            <EmployerStatus
-              token={session.token}
-              user={session.user}
-              signOut={logout}
-            />
-          )
-        }
-      />
-
+      <Route path="/employer" element={
+        !session ? login : !employer ? <Navigate replace to={accountHome} /> :
+          <EmployerLayout signOut={logout} />
+      }>
+        <Route index element={<Navigate replace to="dashboard" />} />
+        {session && (["dashboard", "company", "company/edit", "settings"] as const).map(page => (
+          <Route key={page} path={page} element={
+            <EmployerStatus key={page === "dashboard" ? "dashboard" : "profile"} token={session.token} user={session.user} page={page} />
+          } />
+        ))}
+        <Route path="internships/*" element={
+          session && <EmployerInternships token={session.token} />
+        } />
+        <Route path="*" element={<Navigate replace to="/employer/dashboard" />} />
+      </Route>
     </Route>
   );
 

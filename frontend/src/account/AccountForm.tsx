@@ -97,12 +97,12 @@ export default function AccountForm({
   mode,
   onLogin,
   session,
-  signOut,
+  onPasswordChanged,
 }: {
   mode: keyof typeof screens;
   onLogin?: (data: Session) => void;
   session?: Session;
-  signOut?: () => void;
+  onPasswordChanged?: () => void;
 }) {
   const location = useLocation();
   const registrationPath = location.pathname.replace(/\/+$/, "");
@@ -180,15 +180,7 @@ export default function AccountForm({
         if (!response.token || !["USER", "EMPLOYER", "ADMIN"].includes(response.user?.role))
           throw new Error("We could not complete sign-in. Please try again.");
         onLogin?.({ token: response.token, user: response.user });
-        go(
-          response.user.role === "ADMIN"
-            ? "/admin"
-            : response.user.role === "USER"
-              ? "/"
-              : "/employer/dashboard",
-          {
-          replace: true,
-        });
+        // The login route redirects once the shared session is set.
       } else if (session) {
         await request(
           "/profile/password",
@@ -200,18 +192,10 @@ export default function AccountForm({
           },
           session.token,
         );
-        signOut?.();
-        go("/login", {
-          replace: true,
-          state: {
-            kind: session.user.role === "EMPLOYER" ? "Employer" : "User",
-            notice: "Password changed. Please sign in again.",
-          },
-        });
+        onPasswordChanged?.();
       }
     } catch (err) {
       if (change && err instanceof ApiError && err.status === 401) {
-        signOut?.();
         go("/login", { replace: true });
         return;
       }
@@ -393,7 +377,7 @@ export default function AccountForm({
           <Link
             className="link"
             state={{ kind }}
-            to={login ? "/register" : change ? "/profile" : "/login"}
+            to={login ? "/register" : change ? (session?.user.role === "EMPLOYER" ? "/employer/settings" : "/profile") : "/login"}
           >
             {login
               ? "Create account"

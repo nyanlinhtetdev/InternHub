@@ -1,252 +1,176 @@
-﻿import { Link, useNavigate } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
 import {
   Building2,
-  Mail,
   Clock3,
   CircleCheck,
   CircleX,
   CircleHelp,
   KeyRound,
-  LogOut,
   ChevronRight,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { request, type Session } from "./api";
+import EmployerDashboard, { type Dashboard } from "./EmployerDashboard";
 import CompanyEditor, { type Company } from "./CompanyEditor";
 
 type Props = {
   token: string;
   user: Session["user"];
-  signOut: () => void;
+  page: "dashboard" | "company" | "company/edit" | "settings";
 };
 
 const verification = {
   PENDING: {
     title: "Under review",
     description:
-      "You can post internships once your company is verified.",
+      "You can save private drafts while your company is under review. Approval is required to submit an internship.",
     icon: Clock3,
-    background: "bg-amber-50 border-amber-200",
     color: "text-amber-700",
-    iconBackground: "bg-amber-100",
   },
 
   APPROVED: {
     title: "Verified",
     description:
-      "Your company has been verified. You can now post internships and connect with applicants.",
+      "Your company can submit internships for review.",
     icon: CircleCheck,
-    background: "bg-emerald-50 border-emerald-200",
     color: "text-emerald-700",
-    iconBackground: "bg-emerald-100",
   },
 
   REJECTED: {
     title: "Company not verified",
     description:
-      "Review your company details, save corrections and resubmit for verification.",
+      "You can save drafts. Correct your company details and resubmit for verification before posting.",
     icon: CircleX,
-    background: "bg-red-50 border-red-200",
     color: "text-red-700",
-    iconBackground: "bg-red-100",
   },
 
   DEACTIVATED: {
     title: "Recruitment paused",
     description: "An administrator deactivated your company. Contact InternHub to restore recruitment access.",
     icon: CircleX,
-    background: "bg-red-50 border-red-200",
     color: "text-red-700",
-    iconBackground: "bg-red-100",
   },
   UNKNOWN: {
     title: "Verification unavailable",
     description:
-      "We could not retrieve your verification status. Please sign in again.",
+      "Refresh your company details to check your verification status.",
     icon: CircleHelp,
-    background: "bg-slate-50 border-slate-200",
     color: "text-slate-700",
-    iconBackground: "bg-slate-100",
   },
 };
 
 export default function EmployerStatus({
   token,
   user,
-  signOut,
+  page,
 }: Props) {
-  const navigate = useNavigate();
 
-  const [company, setCompany] = useState<Company | null>(null);
+  const dashboard = page === "dashboard";
+  const [data, setData] = useState<Company | Dashboard | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const revision = useRef(0);
+
   useEffect(() => {
-    let version = 0;
+    let disposed = false;
     async function refresh() {
-      const current = ++version;
+      const current = ++revision.current;
       try {
-        const data = await request<{ profile: Company }>("/employer/profile", "GET", undefined, token);
-        if (current === version) {
-          setCompany(data.profile);
+        const result = dashboard
+          ? await request<Dashboard>("/employer/dashboard", "GET", undefined, token)
+          : (await request<{ profile: Company }>("/employer/profile", "GET", undefined, token)).profile;
+        if (!disposed && current === revision.current) {
+          setData(result);
           setFailed(false);
         }
       } catch {
-        if (current === version) setFailed(true);
+        if (!disposed && current === revision.current) setFailed(true);
       }
     }
     void refresh();
     window.addEventListener("focus", refresh);
     return () => {
-      version++;
+      disposed = true;
       window.removeEventListener("focus", refresh);
     };
-  }, [token, retry]);
+  }, [token, retry, dashboard, page]);
 
-  const status = failed ? undefined : company?.verificationStatus;
+  const retryButton = (
+    <button className="link mt-2" onClick={() => { setFailed(false); setRetry(n => n + 1); }}>Retry</button>
+  );
+  if (failed && (!data || page !== "company/edit")) {
+    return (
+      <section className="card">
+        <p role="alert">Unable to load {dashboard ? "dashboard" : "company details"}.</p>
+        {retryButton}
+      </section>
+    );
+  }
+  if (!data) return <p role="status">{dashboard ? "Loading dashboard..." : "Loading company details..."}</p>;
 
-  const current =
-    status === "PENDING" ||
-    status === "APPROVED" ||
-    status === "DEACTIVATED" ||
-    status === "REJECTED"
-      ? verification[status]
-      : verification.UNKNOWN;
-
-  const StatusIcon = current.icon;
-
-  function handleLogout() {
-    signOut();
-
-    navigate("/login", {
-      replace: true,
-      state: {
-        kind: "Employer",
-      },
-    });
+  if (page === "settings" && "contactName" in data) {
+    return (
+      <section className="card max-w-2xl">
+        <dl className="grid gap-5 wrap-anywhere">
+          <div><dt className="text-sm text-slate-500">Contact name</dt>
+            <dd className="mt-1 font-semibold">{data.contactName}</dd></div>
+          <div><dt className="text-sm text-slate-500">Work email</dt>
+            <dd className="mt-1 font-semibold">{user.email}</dd></div>
+        </dl>
+        <Link className="mt-7 flex items-center gap-3 border-t border-slate-200 pt-5 font-semibold text-blue-700" to="/change-password">
+          <KeyRound size={19} />Change password<ChevronRight className="ml-auto" size={18} />
+        </Link>
+      </section>
+    );
   }
 
+  const status = data.verificationStatus;
+  const known = status === "PENDING" || status === "APPROVED" ||
+    status === "DEACTIVATED" || status === "REJECTED";
+  const current = known && !failed ? verification[status] : verification.UNKNOWN;
+  const StatusIcon = current.icon;
+  const canSubmit = "counts" in data && data.canSubmit && status === "APPROVED";
+
   return (
-    <main className="min-h-dvh grid place-items-center px-4 py-10">
-
-      <section className="card w-full max-w-lg">
-
-        <div className="text-center">
-
-          <div className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-100">
-            <Building2 size={32} />
+    <>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+            <Building2 aria-hidden />
           </div>
-
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">
-            Employer account
-          </p>
-
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 wrap-break-word">
-            {company?.companyName || user.employerProfile?.companyName || user.name}
-          </h1>
-
-          <div className="mt-2 flex items-center justify-center gap-2 text-sm text-slate-500">
-            <Mail size={16} className="shrink-0" />
-            <span className="break-all">
-              {user.email}
-            </span>
+          <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
+            <h2 className="text-xl font-bold">{data.companyName}</h2>
+            <h3 className={"mt-1 flex items-center gap-1.5 text-sm font-semibold " + current.color}>
+              <StatusIcon size={16} aria-hidden />{current.title}
+            </h3>
           </div>
-
+          {dashboard && <Link className="link inline-flex items-center gap-1 text-sm" to="/employer/company">
+            View company profile <ChevronRight size={16} aria-hidden />
+          </Link>}
         </div>
-
-        <div
-          className={
-            "mt-7 rounded-2xl border p-5 " +
-            current.background
-          }
-        >
-          <div className="flex items-center gap-3">
-
-            <div
-              className={
-                "grid size-10 shrink-0 place-items-center rounded-full " +
-                current.iconBackground
-              }
-            >
-              <StatusIcon
-                size={21}
-                className={current.color}
-              />
+        <p className="mt-4 text-sm leading-6 text-slate-600">{current.description}</p>
+        {(!known || failed) && retryButton}
+        {"counts" in data ? (
+          data.recent.length > 0 && data.canCreateDraft &&
+            <Link className="primary mt-4 w-fit" to="/employer/internships/create">
+              {canSubmit ? "Post an internship" : "Create draft"}
+            </Link>
+        ) : (
+          <>
+            <div className="mt-5 border-t border-slate-100 pt-5 text-sm wrap-anywhere">
+              <p className="text-slate-500">Work email</p>
+              <p className="mt-1 font-medium">{user.email}</p>
             </div>
-
-            <h2
-              className={
-                "font-semibold " + current.color
-              }
-            >
-              {!company && !failed ? "Checking verification…" : current.title}
-            </h2>
-
-          </div>
-
-          <p className="mt-3 text-sm leading-6 text-slate-600">
-            {company || failed ? current.description : ""}
-          </p>
-
-        </div>
-
-        {failed && <button className="mt-3 text-blue-700" onClick={() => setRetry(n => n + 1)}>Retry</button>}
-        {company && <CompanyEditor company={company} token={token} onSaved={value => {
-          setCompany(value);
-          setFailed(false);
-          setRetry(n => n + 1);
-        }} />}
-
-        <div className="mt-7">
-
-          <h2 className="mb-3 text-sm font-semibold text-slate-700">
-            Account settings
-          </h2>
-
-          <Link
-            to="/change-password"
-            className="flex items-center justify-between rounded-xl border border-slate-200 p-4 transition hover:border-blue-200 hover:bg-blue-50"
-          >
-            <div className="flex items-center gap-3">
-
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-100 text-blue-600">
-                <KeyRound size={19} />
-              </div>
-
-              <div>
-                <p className="text-sm font-semibold text-slate-800">
-                  Change password
-                </p>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Update your account password
-                </p>
-              </div>
-
-            </div>
-
-            <ChevronRight
-              size={19}
-              className="shrink-0 text-slate-400"
-            />
-          </Link>
-
-        </div>
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-        >
-          <LogOut size={18} />
-          Sign out
-        </button>
-
-        <p className="mt-6 text-center text-xs font-medium text-slate-400">
-          InternHub
-        </p>
-
+            <CompanyEditor company={data} token={token} onSaved={value => {
+              revision.current++;
+              setFailed(false);
+              setData(value);
+            }} />
+          </>
+        )}
       </section>
-    </main>
+      {"counts" in data && <EmployerDashboard data={data} />}
+    </>
   );
 }

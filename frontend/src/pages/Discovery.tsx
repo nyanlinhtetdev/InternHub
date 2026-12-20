@@ -1,3 +1,4 @@
+import { formatDeadline } from "../deadline";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -20,7 +21,6 @@ const panel = "rounded-2xl border border-slate-200 bg-white";
 const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 disabled:opacity-50";
 const field = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
-const date = (value?: string) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Yangon" }) : "";
 const workType = (value?: string) => value === "REMOTE" ? "Remote" : value === "ONSITE" ? "Onsite" : "";
 const safeURL = (value?: string) => value && /^https?:\/\//i.test(value) ? value : undefined;
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(n => n[0]?.toUpperCase()).join("") || "IH";
@@ -95,7 +95,7 @@ function Shell({ session, children }: Props & { children: ReactNode }) {
   return <div className="min-h-screen bg-slate-50 text-slate-900"><DiscoveryHeader key={session?.user.id ?? "guest"} session={session} /><main className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">{children}</main></div>;
 }
 function Badge({ item }: { item: Item }) {
-  return <span className={"inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold " + (item.available ? "bg-amber-50 text-amber-900" : "bg-slate-100 text-slate-700")}><CalendarDays size={13} />{item.available ? "Deadline: " + date(item.deadline) : item.status === "APPROVED" ? "Expired" : item.status === "CLOSED" ? "Closed" : "Unavailable"}</span>;
+  return <span className={"inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold " + (item.available ? "bg-amber-50 text-amber-900" : "bg-slate-100 text-slate-700")}><CalendarDays size={13} />{item.available ? "Deadline: " + formatDeadline(item.deadline) : item.status === "APPROVED" ? "Expired" : item.status === "CLOSED" ? "Closed" : "Unavailable"}</span>;
 }
 function CompanyMark({ item }: { item: Item }) {
   return <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold text-blue-800">{initials(item.companyName || item.title)}</span>;
@@ -202,10 +202,10 @@ export function HomeDashboard({ session }: { session: Session }) {
       </div>
       <aside className="ih-home-insights min-w-0 space-y-4 [overflow-wrap:anywhere]">
         <section className={panel + " p-5"}><div className="flex items-center gap-2"><CalendarDays size={19} className="text-blue-600" /><h2 className="font-bold">Upcoming deadlines</h2></div><p className="mt-1 text-xs text-slate-500">From recent internships</p>
-          {!recent.result ? <p className="mt-4 text-sm text-slate-500">{recent.error ? "Unable to load deadlines." : "Loading…"}</p> : !deadlines.length ? <p className="mt-4 text-sm text-slate-500">No upcoming deadlines.</p> : <ul className="mt-3 divide-y divide-slate-100">{deadlines.map(i => <li key={i.id} className="py-3"><Link className="block text-sm font-semibold hover:text-blue-700" to={"/internships/" + i.id}>{i.title}</Link><p className="mt-1 text-xs text-slate-500">{i.companyName}</p><p className="mt-1 text-xs font-semibold text-amber-800">{date(i.deadline)}</p></li>)}</ul>}
+          {!recent.result ? <p className="mt-4 text-sm text-slate-500">{recent.error ? "Unable to load deadlines." : "Loading…"}</p> : !deadlines.length ? <p className="mt-4 text-sm text-slate-500">No upcoming deadlines.</p> : <ul className="mt-3 divide-y divide-slate-100">{deadlines.map(i => <li key={i.id} className="py-3"><Link className="block text-sm font-semibold hover:text-blue-700" to={"/internships/" + i.id}>{i.title}</Link><p className="mt-1 text-xs text-slate-500">{i.companyName}</p><p className="mt-1 text-xs font-semibold text-amber-800">{formatDeadline(i.deadline)}</p></li>)}</ul>}
         </section>
         <section className={panel + " p-5"}><h2 className="font-bold">Explore internships</h2><div className="mt-3 space-y-2">
-          {[["No experience required", "noExperienceRequired=true"], ["Remote opportunities", "workType=REMOTE"], ["Onsite opportunities", "workType=ONSITE"]].map(([label, q]) => <Link key={q} to={"/internships?" + q} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700">{label}<ChevronRight size={16} className="shrink-0" /></Link>)}
+          {[["Remote opportunities", "workType=REMOTE"], ["Onsite opportunities", "workType=ONSITE"]].map(([label, q]) => <Link key={q} to={"/internships?" + q} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700">{label}<ChevronRight size={16} className="shrink-0" /></Link>)}
         </div></section>
       </aside>
     </div>
@@ -254,11 +254,10 @@ export function Discovery({ session }: Props) {
     <div className="mb-5"><h1 className="text-3xl font-bold tracking-tight">Find internships</h1><p className="mt-1 text-sm text-slate-600">Search active internship opportunities in Myanmar.</p></div>
     <section className={panel + " mb-5 p-5"}>
       <div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-bold"><SlidersHorizontal size={18} className="text-blue-600" />Search & filters</h2><button type="button" onClick={() => { setSelectedId(null); setResetVersion(n => n + 1); setParams({}); }} className="text-sm font-semibold text-blue-700 hover:underline">Clear filters</button></div>
-      <form key={query + ":" + resetVersion} onSubmit={filter} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.3fr_1.1fr_0.9fr_auto_auto]">
+      <form key={query + ":" + resetVersion} onSubmit={filter} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.3fr_1.1fr_0.9fr_auto]">
         <label className="text-sm font-semibold">Job title<input name="title" placeholder="e.g. Developer" defaultValue={params.get("title") || ""} className={field} /></label>
         <label className="text-sm font-semibold">Location<input name="location" placeholder="e.g. Yangon" defaultValue={params.get("location") || ""} className={field} /></label>
         <label className="text-sm font-semibold">Work type<select name="workType" defaultValue={params.get("workType") || ""} className={field}><option value="">All work types</option><option value="REMOTE">Remote</option><option value="ONSITE">Onsite</option></select></label>
-        <label className="flex min-h-10 items-center gap-2 text-sm font-semibold"><input type="checkbox" name="noExperienceRequired" value="true" defaultChecked={params.get("noExperienceRequired") === "true"} className="size-4 accent-blue-600" />No experience required</label>
         <button className={button}><Search size={17} />Search</button>
       </form>
     </section>

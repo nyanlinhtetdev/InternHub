@@ -11,12 +11,18 @@ const profile = {
   verificationStatus: 'PENDING', createdAt: '2026-01-01T00:00:00Z',
 }
 const token = 'test.' + btoa(JSON.stringify({ userId: 1, sessionId: 'portal' })) + '.test'
-function session(role = 'EMPLOYER') {
-  return HttpResponse.json({ success: true, token, user: {
+function session(role = 'EMPLOYER', accessToken = token) {
+  return HttpResponse.json({ success: true, token: accessToken, user: {
     id: 1, role, name: profile.contactName, email: profile.email,
   } })
 }
 const restore = apiUrl + '/auth/restore'
+const dashboard = apiUrl + '/employer/dashboard'
+const summary = {
+  success: true, companyName: profile.companyName, verificationStatus: 'PENDING',
+  canCreateDraft: true, canSubmit: false, recent: [],
+  counts: { active: 0, pending: 0, drafts: 0, closed: 0, expired: 0 },
+}
 const company = apiUrl + '/employer/profile'
 function visit(path: string) {
   window.history.replaceState(null, '', path)
@@ -25,10 +31,7 @@ function visit(path: string) {
 const at = (path: string) => waitFor(() => expect(location.pathname).toBe(path))
 
 test('NAV-01: a pending employer reaches the dashboard after session restoration', async () => {
-  server.use(
-    http.post(restore, () => session()),
-    http.get(company, () => HttpResponse.json({ success: true, profile })),
-  )
+  employer()
   visit('/')
   expect(screen.getByRole('status')).toHaveTextContent('Loading your account')
   await screen.findByRole('heading', { name: 'Under review' })
@@ -40,6 +43,8 @@ const guest = () => HttpResponse.json({ success: false }, { status: 401 })
 function employer() {
   server.use(
     http.post(restore, () => session()),
+    http.get(dashboard, () => HttpResponse.json(summary)),
+    http.get(apiUrl + "/employer/internships", () => HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })),
     http.get(company, () => HttpResponse.json({ success: true, profile })),
   )
 }
@@ -50,6 +55,7 @@ test('NAV-01: a rejected employer signing in reaches the dashboard', async () =>
   server.use(
     http.post(restore, guest),
     http.post(apiUrl + '/auth/login', () => session()),
+    http.get(dashboard, () => HttpResponse.json({ ...summary, verificationStatus: 'REJECTED' })),
     http.get(company, () => HttpResponse.json({ success: true, profile: { ...profile, verificationStatus: 'REJECTED' } })),
   )
   visit('/login')
@@ -60,11 +66,12 @@ test('NAV-01: a rejected employer signing in reaches the dashboard', async () =>
   await at('/employer/dashboard')
 })
 
-test('NAV-02/04: legacy redirect, keyboard menu, current section and home links', async () => {
+test('NAV-02/04: employer index redirect, keyboard menu, current section and home links', async () => {
   employer()
   const user = userEvent.setup()
-  visit('/employer-status')
+  visit('/employer')
   await at('/employer/dashboard')
+  await screen.findByRole('heading', { level: 1, name: 'Dashboard' })
   const menu = screen.getByRole('button', { name: 'Menu' })
   menu.focus()
   await user.keyboard('{Enter}{Tab}')
@@ -148,4 +155,140 @@ test('NAV-05 ACC-02: sign out protects previous history and a fresh visit', asyn
   visit('/employer/settings')
   await screen.findByText('Welcome back')
   await at('/login')
+})
+
+test('NAV-05: expired access token renews without leaving Company Profile', async () => {
+  const renewed = token + 'renewed'
+  server.use(
+    http.post(restore, () => session(), { once: true }),
+    http.post(restore, () => session('EMPLOYER', renewed)),
+    http.get(company, ({ request }) => {
+      if (request.headers.get('Authorization') === 'Bearer ' + renewed) {
+        return HttpResponse.json({ success: true, profile })
+      }
+      return HttpResponse.json({ success: false, code: 'ACCESS_TOKEN_EXPIRED' }, { status: 401 })
+    }),
+  )
+  visit('/employer/company')
+  await screen.findByText('Edit profile')
+  await at('/employer/company')
+  expect(link('Company Profile')).toHaveAttribute('aria-current', 'page')
+})
+
+test('NAV-02: signed-out visitors still see the public landing page', async () => {
+  server.use(http.post(restore, guest))
+  visit('/')
+  await screen.findByText('Log in to find internships')
+  await at('/')
+})
+
+test('DASH-01/02/03: verified dashboard renders five counts and recent detail links', async () => {
+  employer()
+  const counts = { active: 7, pending: 3, drafts: 4, closed: 2, expired: 1 }
+  const recent = Array.from({ length: 5 }, (_, i) => ({
+    id: 30 - i, title: 'Role ' + i, displayStatus: i === 0 ? 'EXPIRED' : 'APPROVED',
+    createdAt: '2026-01-01T00:00:00Z',
+  }))
+  server.use(http.get(dashboard, () => HttpResponse.json({
+    ...summary, counts, recent, canSubmit: true, verificationStatus: 'APPROVED',
+  })))
+  visit('/employer/dashboard')
+  await screen.findByText('Verified')
+  expect(screen.getByText(profile.companyName)).toBeVisible()
+  for (const [label, count] of Object.entries(counts)) {
+    const term = screen.getByText(new RegExp('^' + label, 'i'), { selector: 'dt' })
+    expect(term.parentElement?.querySelector('svg')).toBeNull()
+    expect(term.nextElementSibling).toHaveTextContent(String(count))
+  }
+  for (const item of recent) expect(link(item.title)).toHaveAttribute('href', '/employer/internships/' + item.id)
+  expect(link('Role 0')).toHaveTextContent('Expired')
+  expect(screen.getAllByText('Expired')).toHaveLength(2)
+  expect(link('View all')).toHaveAttribute('href', '/employer/internships')
+  expect(screen.queryByText(/applicants|applications/i)).not.toBeInTheDocument()
+})
+
+test('DASH-03 UI-01: dashboard loading, failure, retry and empty state', async () => {
+  employer()
+  const user = userEvent.setup()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  server.use(http.get(dashboard, async () => {
+    await gate
+    return HttpResponse.json({ success: false }, { status: 503 })
+  }, { once: true }))
+  visit('/employer/dashboard')
+  await screen.findByText('Loading dashboard...')
+  release()
+  await screen.findByRole('alert')
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  await screen.findByText('No internships yet')
+  expect(link('Create draft')).toHaveAttribute('href', '/employer/internships/create')
+})
+
+test('CO-01/02/07: edit URL, cancel, save corrections then explicitly resubmit', async () => {
+  employer()
+  const user = userEvent.setup()
+  let saved = { ...profile, verificationStatus: 'REJECTED' }
+  server.use(
+    http.get(company, () => HttpResponse.json({ success: true, profile: saved })),
+    http.put(company, async ({ request }) => {
+      saved = { ...saved, ...await request.json() as object }
+      return HttpResponse.json({ success: true, profile: saved })
+    }),
+    http.post(company + '/resubmit', () => {
+      saved.verificationStatus = 'PENDING'
+      return HttpResponse.json({ success: true, profile: saved })
+    }),
+  )
+  visit('/employer/company')
+  await user.click(await screen.findByText('Edit profile'))
+  await at('/employer/company/edit')
+  const input = await screen.findByLabelText('Company name')
+  expect(input).toHaveValue(profile.companyName)
+  await user.clear(input)
+  await user.click(screen.getByText('Cancel'))
+  await at('/employer/company')
+  await user.click(await screen.findByText('Edit profile'))
+  await user.type(await screen.findByLabelText('Company name'), ' Ltd')
+  await user.click(screen.getByText('Save changes'))
+  await at('/employer/company')
+  await screen.findByRole('heading', { name: 'River Labs Ltd' })
+  expect(saved.verificationStatus).toBe('REJECTED')
+  await user.click(await screen.findByRole('button', { name: 'Resubmit for review' }))
+  await screen.findByText('Under review')
+  expect(screen.queryByText('Resubmit for review')).not.toBeInTheDocument()
+})
+
+test('CO-04/05: focus refresh reflects a changed decision without signing in again', async () => {
+  employer()
+  visit('/employer/dashboard')
+  await screen.findByText('Under review')
+  server.use(http.get(dashboard, () => HttpResponse.json({
+    ...summary, verificationStatus: 'APPROVED', canSubmit: true,
+  })))
+  window.dispatchEvent(new Event('focus'))
+  await screen.findByText('Verified')
+})
+
+test('CO-02 UI-01: direct edit validates fields and keeps input through a failed focus refresh', async () => {
+  employer()
+  const user = userEvent.setup()
+  visit('/employer/company/edit')
+  const name = await screen.findByLabelText('Company name')
+  await user.clear(name)
+  await user.type(name, '   ')
+  await user.click(screen.getByText('Save changes'))
+  await screen.findByText('Company name is required.')
+  await user.type(name, 'Test Firm')
+  const site = screen.getByLabelText('Website or social URL')
+  await user.clear(site)
+  await user.type(site, 'ftp://example.test')
+  await user.click(screen.getByText('Save changes'))
+  await screen.findByText(/Enter an HTTP or HTTPS/)
+  server.use(http.get(company, () => HttpResponse.json({ success: false }, { status: 503 }), { once: true }))
+  window.dispatchEvent(new Event('focus'))
+  await user.click(await screen.findByText('Retry'))
+  await screen.findByText('Under review')
+  expect(screen.getByLabelText('Company name')).toHaveValue('   Test Firm')
+  expect(screen.getByLabelText('Website or social URL')).toHaveValue('ftp://example.test')
 })
