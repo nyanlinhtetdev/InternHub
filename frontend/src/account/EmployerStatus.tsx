@@ -11,9 +11,12 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-import type { Session } from "./api";
+import { useEffect, useState } from "react";
+import { request, type Session } from "./api";
+import CompanyEditor, { type Company } from "./CompanyEditor";
 
 type Props = {
+  token: string;
   user: Session["user"];
   signOut: () => void;
 };
@@ -42,13 +45,21 @@ const verification = {
   REJECTED: {
     title: "Company not verified",
     description:
-      "We could not verify your company. Please contact the InternHub team for assistance.",
+      "Review your company details, save corrections and resubmit for verification.",
     icon: CircleX,
     background: "bg-red-50 border-red-200",
     color: "text-red-700",
     iconBackground: "bg-red-100",
   },
 
+  DEACTIVATED: {
+    title: "Recruitment paused",
+    description: "An administrator deactivated your company. Contact InternHub to restore recruitment access.",
+    icon: CircleX,
+    background: "bg-red-50 border-red-200",
+    color: "text-red-700",
+    iconBackground: "bg-red-100",
+  },
   UNKNOWN: {
     title: "Verification unavailable",
     description:
@@ -61,18 +72,43 @@ const verification = {
 };
 
 export default function EmployerStatus({
+  token,
   user,
   signOut,
 }: Props) {
   const navigate = useNavigate();
 
-  const company = user.employerProfile;
+  const [company, setCompany] = useState<Company | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let version = 0;
+    async function refresh() {
+      const current = ++version;
+      try {
+        const data = await request<{ profile: Company }>("/employer/profile", "GET", undefined, token);
+        if (current === version) {
+          setCompany(data.profile);
+          setFailed(false);
+        }
+      } catch {
+        if (current === version) setFailed(true);
+      }
+    }
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      version++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [token, retry]);
 
-  const status = company?.verificationStatus;
+  const status = failed ? undefined : company?.verificationStatus;
 
   const current =
     status === "PENDING" ||
     status === "APPROVED" ||
+    status === "DEACTIVATED" ||
     status === "REJECTED"
       ? verification[status]
       : verification.UNKNOWN;
@@ -106,7 +142,7 @@ export default function EmployerStatus({
           </p>
 
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 wrap-break-word">
-            {company?.companyName || user.name}
+            {company?.companyName || user.employerProfile?.companyName || user.name}
           </h1>
 
           <div className="mt-2 flex items-center justify-center gap-2 text-sm text-slate-500">
@@ -143,16 +179,23 @@ export default function EmployerStatus({
                 "font-semibold " + current.color
               }
             >
-              {current.title}
+              {!company && !failed ? "Checking verification…" : current.title}
             </h2>
 
           </div>
 
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            {current.description}
+            {company || failed ? current.description : ""}
           </p>
 
         </div>
+
+        {failed && <button className="mt-3 text-blue-700" onClick={() => setRetry(n => n + 1)}>Retry</button>}
+        {company && <CompanyEditor company={company} token={token} onSaved={value => {
+          setCompany(value);
+          setFailed(false);
+          setRetry(n => n + 1);
+        }} />}
 
         <div className="mt-7">
 

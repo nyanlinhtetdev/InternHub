@@ -185,7 +185,7 @@ export default function AccountForm({
             ? "/admin"
             : response.user.role === "USER"
               ? "/"
-              : "/employer-status",
+              : "/employer/dashboard",
           {
           replace: true,
         });

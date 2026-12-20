@@ -85,7 +85,7 @@ export function DiscoveryHeader({ session }: Props) {
             </div>
           </details>
         </> : <div className="ml-auto flex items-center gap-3">
-          {session ? <Link to={session.user.role === "ADMIN" ? "/admin" : "/employer-status"} className={secondary}>My account</Link> : <><Link to="/login" className="font-semibold text-slate-700">Login</Link><Link to="/register" className={button}>Sign up</Link></>}
+          {session ? <Link to={session.user.role === "ADMIN" ? "/admin" : "/employer/dashboard"} className={secondary}>My account</Link> : <><Link to="/login" className="font-semibold text-slate-700">Login</Link><Link to="/register" className={button}>Sign up</Link></>}
         </div>}
       </nav>
     </header>
@@ -301,5 +301,5 @@ export function Details({ session }: Props) {
   </div></Shell>;
 }
 export function Landing({ session }: Props) {
-  return <Shell session={session}><section className="mx-auto max-w-3xl py-24 text-center"><h1 className="text-4xl font-extrabold md:text-6xl">Discover your first <span className="text-blue-600">internship</span> with InternHub</h1><p className="mx-auto mt-6 max-w-xl text-lg text-slate-600">Find internship opportunities in Myanmar and take the first step toward your career.</p><div className="mt-8 flex flex-wrap justify-center gap-4">{session ? <Link to="/employer-status" className={button}>Employer dashboard</Link> : <><Link to="/login" className={button}>Log in to find internships</Link><Link to="/register" className={secondary}>Create account</Link></>}</div></section></Shell>;
+  return <Shell session={session}><section className="mx-auto max-w-3xl py-24 text-center"><h1 className="text-4xl font-extrabold md:text-6xl">Discover your first <span className="text-blue-600">internship</span> with InternHub</h1><p className="mx-auto mt-6 max-w-xl text-lg text-slate-600">Find internship opportunities in Myanmar and take the first step toward your career.</p><div className="mt-8 flex flex-wrap justify-center gap-4">{session ? <Link to="/employer/dashboard" className={button}>Employer dashboard</Link> : <><Link to="/login" className={button}>Log in to find internships</Link><Link to="/register" className={secondary}>Create account</Link></>}</div></section></Shell>;
 }

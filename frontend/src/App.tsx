@@ -16,7 +16,7 @@ function App() {
     session?.user.role === "ADMIN"
       ? "/admin"
       : session?.user.role === "EMPLOYER"
-        ? "/employer-status"
+        ? "/employer/dashboard"
         : "/login";
 
   const restricted = <Navigate to={destination} replace />;

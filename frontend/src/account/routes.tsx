@@ -182,7 +182,7 @@ export function useAccountRoutes() {
     ) : admin ? (
       <Navigate replace to="/admin" />
     ) : employer ? (
-      <Navigate replace to="/employer-status" />
+      <Navigate replace to="/employer/dashboard" />
     ) : (
       <Profile
         key={String(edit)}
@@ -196,7 +196,7 @@ export function useAccountRoutes() {
   const accountHome = admin
     ? "/admin"
     : employer
-      ? "/employer-status"
+      ? "/employer/dashboard"
       : "/";
 
   const routes = (
@@ -383,7 +383,7 @@ export function useAccountRoutes() {
 
       {/* Employer Account */}
       <Route
-        path="/employer-status"
+        path="/employer/dashboard"
         element={
           !session ? (
             login
@@ -391,6 +391,7 @@ export function useAccountRoutes() {
             <Navigate replace to={accountHome} />
           ) : (
             <EmployerStatus
+              token={session.token}
               user={session.user}
               signOut={logout}
             />
