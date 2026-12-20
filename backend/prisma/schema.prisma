@@ -18,6 +18,7 @@ enum VerificationStatus {
   PENDING
   APPROVED
   REJECTED
+  DEACTIVATED
 }
 
 model User {
@@ -67,8 +68,20 @@ model EmployerProfile {
   updatedAt DateTime @updatedAt
 
   internships Internship[]
+  auditLog CompanyAuditLog[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CompanyAuditLog {
+  id         Int             @id @default(autoincrement())
+  employerId Int
+  actorId    Int
+  changes    Json
+  createdAt  DateTime        @default(now())
+  employer   EmployerProfile @relation(fields: [employerId], references: [id], onDelete: Cascade)
+
+  @@index([employerId, id])
 }
 
 enum InternshipStatus {
@@ -77,6 +90,7 @@ enum InternshipStatus {
   CLOSED
   REMOVED
   REJECTED
+  DRAFT
 }
 
 enum WorkType {
@@ -88,14 +102,16 @@ model Internship {
   id Int @id @default(autoincrement())
   title String
   companyName String
-  location String
-  workType WorkType
+  // PostgreSQL enforces completeness outside DRAFT (Internship_complete_unless_draft).
+  location String?
+  workType WorkType?
   noExperienceRequired Boolean @default(false)
-  description String
-  requirements String
+  description String?
+  requirements String?
   sourceUrl String?
-  deadline DateTime
+  deadline DateTime?
   status InternshipStatus @default(PENDING)
+  version Int @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   bookmarks Bookmark[]
