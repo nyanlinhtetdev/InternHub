@@ -8,6 +8,7 @@
     "dev": "nodemon src/server.js",
     "test:person1": "node --test tests/auth.test.js tests/role.test.js tests/registration.test.js tests/profile.test.js",
     "test:person5": "node --test tests/role.test.js tests/admin.test.js tests/report.test.js test/discovery.test.js",
+    "test:person5:db": "node --test --test-concurrency=1 \"tests/admin-integration/**/*.test.js\"",
     "test:employer:setup": "node tests/employer/setup.js",
     "test:employer": "node --test \"tests/employer/**/*.test.js\""
   },
