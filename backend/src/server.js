@@ -7,6 +7,7 @@ const authRoutes = require("./routes/auth.routes");
 const profileRoutes = require("./routes/profile.routes");
 const adminRoutes = require("./routes/admin.routes");
 const reportRoutes = require("./routes/report.routes");
+const employerRoutes = require("./routes/employer.routes");
 
 const discovery = require("./routes/discovery.routes");
 const app = express();
@@ -77,10 +78,15 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/employer", employerRoutes);
 
 app.use("/api/internships", discovery.router);
 app.use("/api/bookmarks", discovery.saved);
-// Start Server
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+// Supertest imports the same Express app without starting the production listener.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

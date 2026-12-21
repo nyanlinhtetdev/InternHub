@@ -2,6 +2,7 @@ const prisma = require("../config/prisma");
 
 const REPORT_STATUSES = ["OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"];
 const UNRESOLVED_REPORT_STATUSES = ["OPEN", "UNDER_REVIEW"];
+const PRIVATE_DRAFT_ACCESS_BLOCKED = "PRIVATE_DRAFT_ACCESS_BLOCKED";
 
 function normalizeReason(reason) {
   return reason.trim().replace(/\s+/g, " ");
@@ -10,11 +11,16 @@ function normalizeReason(reason) {
 async function createReport({ internshipId, reporterId, reason }) {
   const internship = await prisma.internship.findUnique({
     where: { id: internshipId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
   if (!internship) {
     return { ok: false, code: "INTERNSHIP_NOT_FOUND" };
+  }
+
+  // Private drafts are not reportable; reports would expose draft details to admins.
+  if (internship.status === "DRAFT") {
+    return { ok: false, code: PRIVATE_DRAFT_ACCESS_BLOCKED };
   }
 
   const existing = await prisma.report.findFirst({
@@ -278,6 +284,7 @@ async function resolveReport({ reportId, adminId, resolutionNote }) {
 module.exports = {
   REPORT_STATUSES,
   UNRESOLVED_REPORT_STATUSES,
+  PRIVATE_DRAFT_ACCESS_BLOCKED,
   createReport,
   listReports,
   getReportById,

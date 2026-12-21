@@ -7,7 +7,9 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test:person1": "node --test tests/auth.test.js tests/role.test.js tests/registration.test.js tests/profile.test.js",
-    "test:person5": "node --test tests/role.test.js tests/admin.test.js tests/report.test.js test/discovery.test.js"
+    "test:person5": "node --test tests/role.test.js tests/admin.test.js tests/report.test.js test/discovery.test.js",
+    "test:employer:setup": "node tests/employer/setup.js",
+    "test:employer": "node --test \"tests/employer/**/*.test.js\""
   },
   "keywords": [],
   "author": "",
@@ -31,6 +33,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "nodemon": "^3.1.14",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   },

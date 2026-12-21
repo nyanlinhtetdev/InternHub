@@ -122,6 +122,24 @@ test("Admin internship list rejects invalid status filter", async () => {
   assert.match(res.body.message, /invalid internship status/i);
 });
 
+test("Admin status registries recognize DRAFT and DEACTIVATED without enabling new workflows", () => {
+  assert.equal(adminService.INTERNSHIP_STATUSES.includes("DRAFT"), true);
+  assert.equal(adminService.VERIFICATION_STATUSES.includes("DEACTIVATED"), true);
+  assert.equal(adminService.VERIFICATION_STATUSES.includes("DEACTIVATED_BY_ADMIN"), false);
+});
+
+test("Admin internship DRAFT filter is recognized but blocked without draft access policy", async () => {
+  const req = { query: { status: "DRAFT" } };
+  const res = createResponse();
+
+  await adminController.listInternships(req, res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.success, false);
+  assert.equal(res.body.code, adminService.PRIVATE_DRAFT_ACCESS_BLOCKED);
+  assert.equal(res.body.internships, undefined);
+});
+
 for (const [name, handler] of [
   ["approve", adminController.approveInternship],
   ["reject", adminController.rejectInternship],
@@ -136,6 +154,32 @@ for (const [name, handler] of [
     assert.equal(res.statusCode, 400);
     assert.equal(res.body.success, false);
     assert.match(res.body.message, /invalid internship id/i);
+  });
+}
+
+for (const action of ["APPROVE", "REJECT", "CLOSE"]) {
+  test(`Internship moderation blocks ${action.toLowerCase()} of a private draft without exposing contents`, () => {
+    const draft = {
+      id: 7,
+      status: "DRAFT",
+      deadline: new Date(FUTURE_DEADLINE),
+      title: "Secret draft title",
+      description: "Private draft description",
+      requirements: "Private requirements",
+      sourceUrl: "https://private.example/job",
+      employerId: 9,
+      version: 1,
+    };
+
+    const result = adminService.evaluateInternshipModeration(draft, action, NOW);
+    const serialized = JSON.stringify(result);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.code, adminService.PRIVATE_DRAFT_ACCESS_BLOCKED);
+    assert.equal(result.internship, undefined);
+    assert.equal(serialized.includes("Secret draft title"), false);
+    assert.equal(serialized.includes("Private draft description"), false);
+    assert.equal(serialized.includes("https://private.example/job"), false);
   });
 }
 

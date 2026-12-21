@@ -27,18 +27,33 @@ type Props = { token: string };
 type Filter = "ALL" | InternshipStatus;
 type Action = "reject" | "close";
 
+// DRAFT is recognized by the backend but has no approved admin access policy.
+// Do not offer a filter that would request private draft contents.
 const FILTERS: Filter[] = ["ALL", "PENDING", "APPROVED", "REJECTED", "CLOSED", "REMOVED"];
 
 function statusClass(status: InternshipStatus) {
   if (status === "APPROVED") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (status === "PENDING") return "bg-amber-50 text-amber-800 border-amber-200";
+  if (status === "DRAFT") return "bg-violet-50 text-violet-700 border-violet-200";
   if (status === "REJECTED") return "bg-red-50 text-red-700 border-red-200";
   if (status === "CLOSED") return "bg-slate-100 text-slate-700 border-slate-300";
   return "bg-slate-50 text-slate-600 border-slate-200";
 }
 
+function versionLabel(version: number | undefined) {
+  return typeof version === "number" && Number.isFinite(version) ? `v${version}` : "—";
+}
 
-function SourceLink({ url }: { url: string | null }) {
+// employerId is an ownership link; null means no employer link (curated or legacy),
+// not proof of a particular provenance.
+function ownershipLabel(employerId: number | null | undefined) {
+  if (typeof employerId === "number") return `Employer #${employerId}`;
+  if (employerId === null) return "Not linked to an employer";
+  return "—";
+}
+
+
+function SourceLink({ url }: { url: string | null | undefined }) {
   if (!url) return <span className="text-slate-400">Not provided</span>;
   if (!isSafeHttpUrl(url)) return <span className="break-all text-slate-700">{url}</span>;
   return (
@@ -70,7 +85,9 @@ export default function AdminInternships({ token }: Props) {
     getInternships(token, filter === "ALL" ? undefined : filter)
       .then((res) => {
         if (!active) return;
-        setItems(Array.isArray(res.internships) ? res.internships : []);
+        const listings = Array.isArray(res.internships) ? res.internships : [];
+        // Private drafts must never be rendered with admin moderation details.
+        setItems(listings.filter((internship) => internship.status !== "DRAFT"));
         setError(null);
       })
       .catch((err: unknown) => {
@@ -93,6 +110,7 @@ export default function AdminInternships({ token }: Props) {
   }
 
   function openConfirm(internship: AdminInternship, action: Action) {
+    if (internship.status === "DRAFT") return;
     setNotice(null);
     setReason("");
     setConfirm({ internship, action });
@@ -101,6 +119,10 @@ export default function AdminInternships({ token }: Props) {
   async function submitAction() {
     if (!confirm || busyKey !== null) return;
     const { internship, action } = confirm;
+    if (internship.status === "DRAFT") {
+      setConfirm(null);
+      return;
+    }
     const key = `${internship.id}:${action}`;
     setBusyKey(key);
     setNotice(null);
@@ -126,6 +148,8 @@ export default function AdminInternships({ token }: Props) {
       setBusyKey(null);
     }
   }
+
+  const visibleInternships = items.filter((internship) => internship.status !== "DRAFT");
 
   return (
     <div className="space-y-6">
@@ -188,7 +212,7 @@ export default function AdminInternships({ token }: Props) {
             </div>
           </div>
         </div>
-      ) : items.length === 0 ? (
+      ) : visibleInternships.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <BriefcaseBusiness className="mx-auto text-slate-400" size={28} />
           <h3 className="mt-3 font-semibold text-slate-900">No internships found</h3>
@@ -196,7 +220,7 @@ export default function AdminInternships({ token }: Props) {
         </div>
       ) : (
         <div className="space-y-4">
-          {items.map((internship) => {
+          {visibleInternships.map((internship) => {
             const expired = isDeadlineExpired(internship.deadline);
             return (
               <article key={internship.id} className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -239,6 +263,14 @@ export default function AdminInternships({ token }: Props) {
                       <div className="sm:col-span-2">
                         <dt className="text-slate-500">Requirements</dt>
                         <dd className="whitespace-pre-wrap text-slate-800">{internship.requirements?.trim() || <span className="text-slate-400">Not provided</span>}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Version</dt>
+                        <dd className="font-medium text-slate-900">{versionLabel(internship.version)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Ownership</dt>
+                        <dd className="font-medium text-slate-900">{ownershipLabel(internship.employerId)}</dd>
                       </div>
                     </dl>
                   </div>

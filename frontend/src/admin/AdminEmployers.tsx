@@ -14,12 +14,18 @@ import {
 type Props = { token: string };
 type Filter = "ALL" | VerificationStatus;
 
-const FILTERS: Filter[] = ["ALL", "PENDING", "APPROVED", "REJECTED"];
+const FILTERS: Filter[] = ["ALL", "PENDING", "APPROVED", "REJECTED", "DEACTIVATED"];
 
 function badgeClass(status: VerificationStatus) {
   if (status === "APPROVED") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (status === "REJECTED") return "bg-red-50 text-red-700 border-red-200";
+  if (status === "DEACTIVATED") return "bg-violet-50 text-violet-700 border-violet-200";
   return "bg-amber-50 text-amber-800 border-amber-200";
+}
+
+// No ordinary approve/reject action may reactivate a deactivated employer.
+function canChangeVerification(status: VerificationStatus) {
+  return status !== "DEACTIVATED";
 }
 
 
@@ -78,6 +84,7 @@ export default function AdminEmployers({ token }: Props) {
   }
 
   function openConfirm(employer: AdminEmployer, action: "approve" | "reject") {
+    if (!canChangeVerification(employer.verificationStatus)) return;
     setNotice(null);
     setReason("");
     setConfirm({ employer, action });
@@ -86,6 +93,10 @@ export default function AdminEmployers({ token }: Props) {
   async function submitAction() {
     if (!confirm || busyUserId !== null) return;
     const { employer, action } = confirm;
+    if (!canChangeVerification(employer.verificationStatus)) {
+      setConfirm(null);
+      return;
+    }
     setBusyUserId(employer.userId);
     setNotice(null);
     try {
@@ -188,9 +199,14 @@ export default function AdminEmployers({ token }: Props) {
                   </dl>
                 </div>
                 <div className="flex shrink-0 flex-row gap-2 lg:flex-col">
+                  {emp.verificationStatus === "DEACTIVATED" ? (
+                    <p className="self-start text-xs text-slate-500 lg:self-end lg:text-right">
+                      Reactivation requires a dedicated workflow; ordinary verification actions are unavailable.
+                    </p>
+                  ) : null}
                   <button
                     type="button"
-                    disabled={busyUserId !== null || emp.verificationStatus === "APPROVED"}
+                    disabled={busyUserId !== null || !canChangeVerification(emp.verificationStatus) || emp.verificationStatus === "APPROVED"}
                     onClick={() => openConfirm(emp, "approve")}
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -198,7 +214,7 @@ export default function AdminEmployers({ token }: Props) {
                   </button>
                   <button
                     type="button"
-                    disabled={busyUserId !== null || emp.verificationStatus === "REJECTED"}
+                    disabled={busyUserId !== null || !canChangeVerification(emp.verificationStatus) || emp.verificationStatus === "REJECTED"}
                     onClick={() => openConfirm(emp, "reject")}
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >

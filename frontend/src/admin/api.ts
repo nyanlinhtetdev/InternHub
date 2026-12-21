@@ -2,11 +2,11 @@ import { request } from "../account/api";
 
 export type DashboardStats = {
   users: { total: number; byRole: { USER: number; EMPLOYER: number; ADMIN: number } };
-  employers: { total: number; byVerificationStatus: { PENDING: number; APPROVED: number; REJECTED: number } };
+  employers: { total: number; byVerificationStatus: { PENDING: number; APPROVED: number; REJECTED: number; DEACTIVATED: number } };
   internships: {
     total: number;
     active?: number;
-    byStatus: { PENDING: number; APPROVED: number; CLOSED: number; REMOVED: number; REJECTED: number };
+    byStatus: { PENDING: number; APPROVED: number; CLOSED: number; REMOVED: number; REJECTED: number; DRAFT: number };
   };
   bookmarks: { total: number };
   reports?: { total: number; byStatus: { OPEN: number; UNDER_REVIEW: number; RESOLVED: number; DISMISSED: number } };
@@ -85,7 +85,7 @@ export function contactHref(value: string): { href: string; label: string; exter
   return null;
 }
 
-export type VerificationStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type VerificationStatus = "PENDING" | "APPROVED" | "REJECTED" | "DEACTIVATED";
 
 export type AdminEmployer = {
   id: number;
@@ -135,21 +135,24 @@ export async function rejectEmployer(token: string, userId: number, reason?: str
   );
 }
 
-export type InternshipStatus = "PENDING" | "APPROVED" | "REJECTED" | "CLOSED" | "REMOVED";
+export type InternshipStatus = "PENDING" | "APPROVED" | "REJECTED" | "CLOSED" | "REMOVED" | "DRAFT";
 export type WorkType = "REMOTE" | "ONSITE";
 
 export type AdminInternship = {
   id: number;
   title: string;
   companyName: string;
-  location: string;
-  workType: WorkType;
+  // DRAFT rows may omit these; non-draft rows are complete in the database.
+  location: string | null;
+  workType: WorkType | null;
   noExperienceRequired: boolean;
-  description: string;
-  requirements: string;
+  description: string | null;
+  requirements: string | null;
   sourceUrl: string | null;
-  deadline: string;
+  deadline: string | null;
   status: InternshipStatus;
+  version: number;
+  employerId: number | null;
   createdAt: string;
   updatedAt: string;
 };

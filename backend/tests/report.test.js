@@ -135,6 +135,31 @@ test("Valid report submission creates report with authenticated reporterId", asy
   assert.equal(res.body.report.status, "OPEN");
 });
 
+test("Report submission rejects private drafts without exposing draft contents", async () => {
+  let createCalled = false;
+  prismaMock.internship.findUnique = async () => ({
+    id: 10,
+    status: "DRAFT",
+    title: "Secret draft title",
+    description: "Private draft description",
+  });
+  prismaMock.report.create = async () => {
+    createCalled = true;
+    return { id: 1 };
+  };
+
+  const req = { user: { id: 55, role: "USER" }, body: { internshipId: 10, reason: "Suspicious listing" } };
+  const res = createResponse();
+  await reportController.createReport(req, res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.success, false);
+  assert.equal(res.body.code, adminService.PRIVATE_DRAFT_ACCESS_BLOCKED);
+  assert.equal(JSON.stringify(res.body).includes("Secret draft title"), false);
+  assert.equal(JSON.stringify(res.body).includes("Private draft description"), false);
+  assert.equal(createCalled, false);
+});
+
 test("Report submission rejects invalid internship ID", async () => {
   const req = { user: { id: 55, role: "USER" }, body: { internshipId: "abc", reason: "bad" } };
   const res = createResponse();
@@ -600,33 +625,194 @@ test("Employer verification concurrent conflict returns 409 (not misleading 200)
   assert.equal(res.body.employer.verificationStatus, "REJECTED");
 });
 
-test("Dashboard stats include active internships and report counts", async () => {
+test("Dashboard stats include draft/deactivated counts and discovery-eligible active internships", async () => {
   // mock prisma methods used by getDashboardStats
+  const now = new Date("2026-01-15T00:00:00Z");
   prismaMock.user = { count: async () => 10, groupBy: async () => [{ role: "USER", _count: { _all: 7 } }, { role: "EMPLOYER", _count: { _all: 2 } }, { role: "ADMIN", _count: { _all: 1 } }] };
-  prismaMock.employerProfile.count = async () => 2;
-  prismaMock.employerProfile.groupBy = async () => [{ verificationStatus: "PENDING", _count: { _all: 1 } }, { verificationStatus: "APPROVED", _count: { _all: 1 } }];
+  prismaMock.employerProfile = {
+    count: async () => 3,
+    groupBy: async () => [
+      { verificationStatus: "PENDING", _count: { _all: 1 } },
+      { verificationStatus: "APPROVED", _count: { _all: 1 } },
+      { verificationStatus: "DEACTIVATED", _count: { _all: 1 } },
+    ],
+  };
   let internshipCountCalls = 0;
+  let activeWhere = null;
   prismaMock.internship.count = async (args) => {
     internshipCountCalls += 1;
-    if (args && args.where && args.where.status === "APPROVED" && args.where.deadline) return 3; // active
+    if (args && args.where && args.where.status === "APPROVED" && args.where.deadline) {
+      activeWhere = args.where;
+      return 3; // active
+    }
     return 8; // total
   };
-  prismaMock.internship.groupBy = async () => [{ status: "APPROVED", _count: { _all: 4 } }, { status: "PENDING", _count: { _all: 2 } }];
+  prismaMock.internship.groupBy = async () => [
+    { status: "APPROVED", _count: { _all: 4 } },
+    { status: "PENDING", _count: { _all: 2 } },
+    { status: "DRAFT", _count: { _all: 5 } },
+  ];
   prismaMock.bookmark = { count: async () => 5 };
   prismaMock.report.count = async () => 6;
   prismaMock.report.groupBy = async () => [{ status: "OPEN", _count: { _all: 2 } }, { status: "RESOLVED", _count: { _all: 4 } }];
   prismaMock.$transaction = async (arg) => { if (typeof arg === "function") return arg(prismaMock); return Promise.all(arg); };
 
-  const stats = await adminService.getDashboardStats(new Date("2026-01-15T00:00:00Z"));
+  const stats = await adminService.getDashboardStats(now);
+
   assert.equal(stats.internships.total, 8);
   assert.equal(stats.internships.active, 3);
+  assert.equal(internshipCountCalls, 2);
+  assert.deepEqual(activeWhere.status, "APPROVED");
+  assert.deepEqual(activeWhere.deadline, { gt: now });
+  assert.deepEqual(activeWhere.OR, [
+    { employerId: null },
+    { employer: { is: { verificationStatus: "APPROVED" } } },
+  ]);
   assert.equal(stats.internships.byStatus.APPROVED, 4);
   assert.equal(stats.internships.byStatus.PENDING, 2);
+  assert.equal(stats.internships.byStatus.DRAFT, 5);
+  assert.notEqual(stats.internships.active, 5);
+  assert.equal(stats.employers.byVerificationStatus.DEACTIVATED, 1);
   assert.equal(stats.reports.total, 6);
   assert.deepEqual(stats.reports.byStatus, { OPEN: 2, UNDER_REVIEW: 0, RESOLVED: 4, DISMISSED: 0 });
   // preserved fields
   assert.equal(stats.users.total, 10);
   assert.equal(stats.bookmarks.total, 5);
+});
+
+test("Admin internship list excludes private drafts and does not read an explicit DRAFT filter", async () => {
+  let listArgs = null;
+  prismaMock.internship.findMany = async (args) => {
+    listArgs = args;
+    return [];
+  };
+
+  await adminService.listInternships();
+
+  assert.deepEqual(listArgs.where, { status: { not: "DRAFT" } });
+  assert.equal(listArgs.select.version, true);
+  assert.equal(listArgs.select.employerId, true);
+
+  let findManyCalls = 0;
+  prismaMock.internship.findMany = async () => {
+    findManyCalls += 1;
+    return [];
+  };
+  const res = createResponse();
+  await adminController.listInternships({ query: { status: "DRAFT" } }, res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, adminService.PRIVATE_DRAFT_ACCESS_BLOCKED);
+  assert.equal(res.body.internships, undefined);
+  assert.equal(findManyCalls, 0);
+});
+
+test("Curated duplicate detection never searches private drafts", async () => {
+  let where = null;
+  prismaMock.internship.findMany = async (args) => {
+    where = args.where;
+    return [];
+  };
+
+  await adminService.findDuplicateCuratedInternship({
+    title: "Frontend Intern",
+    companyName: "Example Co",
+    sourceUrl: "https://example.com/jobs/frontend-intern",
+  });
+
+  assert.deepEqual(where, {
+    sourceUrl: "https://example.com/jobs/frontend-intern",
+    status: { not: "DRAFT" },
+  });
+});
+
+test("Admin moderation of a private draft is blocked without exposing draft contents", async () => {
+  let updateCalled = false;
+  let logCalled = false;
+  prismaMock.internship.findUnique = async () => ({
+    id: 5,
+    status: "DRAFT",
+    title: "Secret draft title",
+    description: "Private draft description",
+    requirements: "Private requirements",
+    sourceUrl: "https://private.example/job",
+    deadline: new Date(FUTURE_DEADLINE),
+    employerId: 9,
+    version: 1,
+  });
+  prismaMock.internship.updateMany = async () => {
+    updateCalled = true;
+    return { count: 1 };
+  };
+  prismaMock.moderationLog.create = async () => {
+    logCalled = true;
+    return { id: 1 };
+  };
+  prismaMock.$transaction = async (fn) => fn(prismaMock);
+
+  for (const handler of [
+    adminController.approveInternship,
+    adminController.rejectInternship,
+    adminController.closeInternship,
+  ]) {
+    const res = createResponse();
+    await handler({ user: { id: 1 }, params: { id: "5" }, body: {} }, res);
+
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, adminService.PRIVATE_DRAFT_ACCESS_BLOCKED);
+    assert.equal(res.body.internship, undefined);
+    assert.equal(JSON.stringify(res.body).includes("Secret draft title"), false);
+    assert.equal(JSON.stringify(res.body).includes("Private draft description"), false);
+    assert.equal(JSON.stringify(res.body).includes("https://private.example/job"), false);
+  }
+
+  assert.equal(updateCalled, false);
+  assert.equal(logCalled, false);
+});
+
+test("Employer verification filter accepts DEACTIVATED as a read-only filter", async () => {
+  let findArgs = null;
+  prismaMock.employerProfile = {
+    findMany: async (args) => {
+      findArgs = args;
+      return [];
+    },
+  };
+
+  const res = createResponse();
+  await adminController.listEmployers({ query: { status: "DEACTIVATED" } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(findArgs.where, { verificationStatus: "DEACTIVATED" });
+  assert.deepEqual(res.body.employers, []);
+});
+
+test("Ordinary employer approve/reject cannot reactivate a DEACTIVATED employer", async () => {
+  for (const handler of [adminController.approveEmployer, adminController.rejectEmployer]) {
+    let updateCalled = false;
+    let logCalled = false;
+    prismaMock.employerProfile = {
+      findUnique: async () => ({ id: 9, userId: 42, verificationStatus: "DEACTIVATED" }),
+      updateMany: async () => {
+        updateCalled = true;
+        return { count: 1 };
+      },
+    };
+    prismaMock.moderationLog.create = async () => {
+      logCalled = true;
+      return { id: 1 };
+    };
+    prismaMock.$transaction = async (fn) => fn(prismaMock);
+
+    const res = createResponse();
+    await handler({ user: { id: 1 }, params: { userId: "42" }, body: {} }, res);
+
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.success, false);
+    assert.equal(res.body.code, adminService.DEACTIVATED_TRANSITION_BLOCKED);
+    assert.equal(updateCalled, false);
+    assert.equal(logCalled, false);
+  }
 });
 
 test("HTTP integration: admin moderation-logs route enforces real auth/role (mocked DB)", async () => {

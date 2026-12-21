@@ -1,14 +1,20 @@
 const prisma = require("../config/prisma");
 
-const VERIFICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED"];
+const VERIFICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED", "DEACTIVATED"];
 const INTERNSHIP_STATUSES = [
   "PENDING",
   "APPROVED",
   "CLOSED",
   "REMOVED",
   "REJECTED",
+  "DRAFT",
 ];
 const WORK_TYPES = ["REMOTE", "ONSITE"];
+
+// Private employer drafts require an approved access policy before admin listing.
+const PRIVATE_DRAFT_ACCESS_BLOCKED = "PRIVATE_DRAFT_ACCESS_BLOCKED";
+// DEACTIVATED has no ordinary approve/reject transition.
+const DEACTIVATED_TRANSITION_BLOCKED = "DEACTIVATED_TRANSITION_BLOCKED";
 
 const INTERNSHIP_SELECT = {
   id: true,
@@ -22,9 +28,24 @@ const INTERNSHIP_SELECT = {
   sourceUrl: true,
   deadline: true,
   status: true,
+  version: true,
+  employerId: true,
   createdAt: true,
   updatedAt: true,
 };
+
+// Mirrors discovery.routes.js: null employerId keeps curated/legacy listings visible,
+// while employer-owned listings require an approved employer. Null does not prove provenance.
+function activeInternshipWhere(now) {
+  return {
+    status: "APPROVED",
+    deadline: { gt: now },
+    OR: [
+      { employerId: null },
+      { employer: { is: { verificationStatus: "APPROVED" } } },
+    ],
+  };
+}
 
 async function getDashboardStats(now = new Date()) {
   const [
@@ -55,10 +76,7 @@ async function getDashboardStats(now = new Date()) {
       _count: { _all: true },
     }),
     prisma.internship.count({
-      where: {
-        status: "APPROVED",
-        deadline: { gt: now },
-      },
+      where: activeInternshipWhere(now),
     }),
     prisma.bookmark.count(),
     prisma.report.count(),
@@ -73,7 +91,7 @@ async function getDashboardStats(now = new Date()) {
     roleCounts[row.role] = row._count._all;
   }
 
-  const employerCounts = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+  const employerCounts = { PENDING: 0, APPROVED: 0, REJECTED: 0, DEACTIVATED: 0 };
   for (const row of employersByStatus) {
     employerCounts[row.verificationStatus] = row._count._all;
   }
@@ -84,6 +102,7 @@ async function getDashboardStats(now = new Date()) {
     CLOSED: 0,
     REMOVED: 0,
     REJECTED: 0,
+    DRAFT: 0,
   };
   for (const row of internshipsByStatus) {
     internshipCounts[row.status] = row._count._all;
@@ -192,6 +211,19 @@ async function setEmployerVerification({
       return { ok: false, code: "NOT_FOUND" };
     }
 
+    // DEACTIVATED is intentionally outside the ordinary verification workflow.
+    if (
+      existing.verificationStatus === "DEACTIVATED" ||
+      verificationStatus === "DEACTIVATED"
+    ) {
+      return {
+        ok: false,
+        code: DEACTIVATED_TRANSITION_BLOCKED,
+        message:
+          "Deactivated employers cannot be reactivated or changed through ordinary approve/reject actions.",
+      };
+    }
+
     if (existing.verificationStatus === verificationStatus) {
       const employer = await tx.employerProfile.findUnique({
         where: { userId },
@@ -260,18 +292,22 @@ async function setEmployerVerification({
 }
 
 async function listInternships({ status } = {}) {
+  // Defense in depth: private drafts never enter the default admin moderation queue.
+  if (status === "DRAFT") return [];
+
   return prisma.internship.findMany({
-    where: status ? { status } : undefined,
+    where: status ? { status } : { status: { not: "DRAFT" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: INTERNSHIP_SELECT,
   });
 }
 
 async function getInternshipById(id) {
-  return prisma.internship.findUnique({
+  const internship = await prisma.internship.findUnique({
     where: { id },
     select: INTERNSHIP_SELECT,
   });
+  return internship?.status === "DRAFT" ? null : internship;
 }
 
 async function updateInternshipStatus(id, status) {
@@ -429,6 +465,7 @@ async function findDuplicateCuratedInternship(data) {
   const candidates = await prisma.internship.findMany({
     where: {
       sourceUrl: data.sourceUrl,
+      status: { not: "DRAFT" },
     },
     select: INTERNSHIP_SELECT,
   });
@@ -467,6 +504,15 @@ async function createCuratedInternship(payload, now = new Date(), deps = {}) {
 function evaluateInternshipModeration(internship, action, now = new Date()) {
   if (!internship) {
     return { ok: false, code: "NOT_FOUND" };
+  }
+
+  // Never echo private draft contents through an admin moderation response.
+  if (internship.status === "DRAFT") {
+    return {
+      ok: false,
+      code: PRIVATE_DRAFT_ACCESS_BLOCKED,
+      message: "Private drafts are excluded from admin moderation.",
+    };
   }
 
   if (action === "APPROVE") {
@@ -596,6 +642,8 @@ module.exports = {
   VERIFICATION_STATUSES,
   INTERNSHIP_STATUSES,
   WORK_TYPES,
+  PRIVATE_DRAFT_ACCESS_BLOCKED,
+  DEACTIVATED_TRANSITION_BLOCKED,
   getDashboardStats,
   listEmployers,
   setEmployerVerification,
@@ -604,5 +652,6 @@ module.exports = {
   moderateInternship,
   validateCuratedInternshipPayload,
   matchesCuratedDuplicate,
+  findDuplicateCuratedInternship,
   createCuratedInternship,
 };

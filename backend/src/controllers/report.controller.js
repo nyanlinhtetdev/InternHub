@@ -69,6 +69,14 @@ const createReport = async (req, res) => {
         });
       }
 
+      if (result.code === reportService.PRIVATE_DRAFT_ACCESS_BLOCKED) {
+        return res.status(403).json({
+          success: false,
+          code: result.code,
+          message: "Private drafts cannot be reported.",
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "Unable to submit report",

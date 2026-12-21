@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, BarChart3, Briefcase, Flag, RefreshCw, ScrollText, Shield, Users } from "lucide-react";
-import { formatAdminApiError, formatAdminDate, getDashboardStats, getModerationLogs, type AdminModerationLog, type DashboardStats } from "./api";
+import { formatAdminApiError, formatAdminDate, getDashboardStats, getModerationLogs, type AdminModerationLog, type DashboardStats, type InternshipStatus, type VerificationStatus } from "./api";
 
 type Props = { token: string };
 
+const EMPLOYER_STATUSES: VerificationStatus[] = ["PENDING", "APPROVED", "REJECTED", "DEACTIVATED"];
+const INTERNSHIP_STATUSES: InternshipStatus[] = ["PENDING", "APPROVED", "REJECTED", "CLOSED", "REMOVED", "DRAFT"];
+
 function displayValue(value: number | undefined | null): string | number {
   return typeof value === "number" && Number.isFinite(value) ? value : "—";
+}
+
+function statusEntries<T extends string>(statuses: readonly T[], counts: Partial<Record<T, number>> | undefined): Array<[string, number | string]> {
+  return statuses.map((status) => [status, displayValue(counts?.[status])]);
 }
 
 function StatCard({
@@ -157,7 +164,9 @@ export default function AdminDashboard({ token }: Props) {
 
   const stats = state.stats;
   const pendingEmployers = displayValue(stats.employers?.byVerificationStatus?.PENDING);
+  const deactivatedEmployers = displayValue(stats.employers?.byVerificationStatus?.DEACTIVATED);
   const pendingInternships = displayValue(stats.internships?.byStatus?.PENDING);
+  const draftInternships = displayValue(stats.internships?.byStatus?.DRAFT);
   const activeInternships = displayValue(stats.internships?.active);
   const reportsTotal = displayValue(stats.reports?.total);
   const openReportsValue =
@@ -180,13 +189,13 @@ export default function AdminDashboard({ token }: Props) {
           label="Employers pending verification"
           value={pendingEmployers}
           icon={<Shield size={18} />}
-          hint={`${displayValue(stats.employers?.total)} total employers`}
+          hint={`${displayValue(stats.employers?.total)} total employers · ${deactivatedEmployers} deactivated`}
         />
         <StatCard
           label="Active internships"
           value={activeInternships}
           icon={<Briefcase size={18} />}
-          hint={`${pendingInternships} pending review`}
+          hint={`${pendingInternships} pending review · ${draftInternships} private drafts`}
         />
         <StatCard
           label="Open reports"
@@ -198,12 +207,12 @@ export default function AdminDashboard({ token }: Props) {
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Breakdown title="Users by role" entries={Object.entries(stats.users?.byRole ?? {}).map(([k, v]) => [k, displayValue(v)])} />
-        <Breakdown title="Employers by verification" entries={Object.entries(stats.employers?.byVerificationStatus ?? {}).map(([k, v]) => [k, displayValue(v)])} />
+        <Breakdown title="Employers by verification" entries={statusEntries(EMPLOYER_STATUSES, stats.employers?.byVerificationStatus)} />
         <Breakdown
           title="Internships by status"
           entries={[
             ["ACTIVE (approved + future deadline)", activeInternships],
-            ...Object.entries(stats.internships?.byStatus ?? {}).map(([k, v]) => [k, displayValue(v)] as [string, number | string]),
+            ...statusEntries(INTERNSHIP_STATUSES, stats.internships?.byStatus),
           ]}
         />
         <Breakdown

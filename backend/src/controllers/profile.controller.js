@@ -1,4 +1,5 @@
 const profileService = require("../services/profile.service");
+const { SESSION_COOKIE_NAME, sessionCookieOptions } = require("../config/cookie");
 const { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } = require("../config/password");
 
 // Get Student Profile
@@ -223,12 +224,7 @@ const changePassword = async (req, res) => {
     }
 
     // Clear the session cookie after changing the password
-    res.clearCookie("internhub_session", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/api/auth",
-    });
+    res.clearCookie(SESSION_COOKIE_NAME, sessionCookieOptions);
 
     // Prevent caching authentication responses
     res.set("Cache-Control", "no-store");

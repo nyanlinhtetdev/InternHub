@@ -136,6 +136,14 @@ const setEmployerVerificationHandler = (verificationStatus, successMessage) => a
         });
       }
 
+      if (result.code === adminService.DEACTIVATED_TRANSITION_BLOCKED) {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: result.message,
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "Unable to update employer verification",
@@ -182,6 +190,15 @@ const listInternships = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Invalid internship status filter",
+      });
+    }
+
+    // DRAFT is recognized but not readable without an approved access policy.
+    if (status === "DRAFT") {
+      return res.status(403).json({
+        success: false,
+        code: adminService.PRIVATE_DRAFT_ACCESS_BLOCKED,
+        message: "Private drafts are excluded from the admin moderation queue.",
       });
     }
 
@@ -253,6 +270,14 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
           code: result.code,
           message: result.message,
           internship: result.internship,
+        });
+      }
+
+      if (result.code === adminService.PRIVATE_DRAFT_ACCESS_BLOCKED) {
+        return res.status(403).json({
+          success: false,
+          code: result.code,
+          message: result.message,
         });
       }
 
