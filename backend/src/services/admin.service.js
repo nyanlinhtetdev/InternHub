@@ -1,4 +1,9 @@
 const prisma = require("../config/prisma");
+const {
+  WORK_TYPES,
+  PRIVATE_DRAFT_ACCESS_BLOCKED,
+  evaluateEmployerApproval,
+} = require("./adminInternshipPolicy");
 
 const VERIFICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED", "DEACTIVATED"];
 const INTERNSHIP_STATUSES = [
@@ -9,10 +14,6 @@ const INTERNSHIP_STATUSES = [
   "REJECTED",
   "DRAFT",
 ];
-const WORK_TYPES = ["REMOTE", "ONSITE"];
-
-// Private employer drafts require an approved access policy before admin listing.
-const PRIVATE_DRAFT_ACCESS_BLOCKED = "PRIVATE_DRAFT_ACCESS_BLOCKED";
 // DEACTIVATED has no ordinary approve/reject transition.
 const DEACTIVATED_TRANSITION_BLOCKED = "DEACTIVATED_TRANSITION_BLOCKED";
 
@@ -295,10 +296,37 @@ async function listInternships({ status } = {}) {
   // Defense in depth: private drafts never enter the default admin moderation queue.
   if (status === "DRAFT") return [];
 
-  return prisma.internship.findMany({
+  const rows = await prisma.internship.findMany({
     where: status ? { status } : { status: { not: "DRAFT" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: INTERNSHIP_SELECT,
+    select: {
+      ...INTERNSHIP_SELECT,
+      employer: {
+        select: {
+          id: true,
+          companyName: true,
+          verificationStatus: true,
+          user: { select: { role: true, isActive: true } },
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+  return rows.map(row => {
+    const { employer, ...listing } = row;
+    return {
+      ...listing,
+      employer: employer ? {
+        id: employer.id,
+        companyName: employer.companyName,
+        verificationStatus: employer.verificationStatus,
+        accountActive: employer.user?.isActive === true,
+      } : null,
+      // Preview this specific snapshot only. No moderation request is involved.
+      approvalEligibility: evaluateEmployerApproval(row, row.version, now),
+      publicationAvailable: false,
+    };
   });
 }
 
@@ -534,14 +562,12 @@ function evaluateInternshipModeration(internship, action, now = new Date()) {
       };
     }
 
-    // Publication safety: existing schema has no employer ownership/creator/provenance
-    // fields, so employer verification bypass cannot be ruled out. Block publication.
+    // Eligibility previews cannot authorize a write. Publication remains disabled.
     return {
       ok: false,
       code: "PUBLICATION_BLOCKED",
-      message:
-        "Internship approval is blocked until ownership and employer verification can be enforced by the shared schema/contract",
-      internship,
+      message: "Internship approval is not yet available.",
+      internship: { status: internship.status },
     };
   }
 
@@ -601,13 +627,15 @@ async function moderateInternship(id, action, options = {}) {
     if (updatedCount.count !== 1) {
       const current = await tx.internship.findUnique({
         where: { id },
-        select: INTERNSHIP_SELECT,
+        select: { status: true },
       });
+      if (current?.status === "DRAFT") {
+        return { ok: false, code: PRIVATE_DRAFT_ACCESS_BLOCKED, message: "Private drafts are excluded from admin moderation." };
+      }
       return {
         ok: false,
         code: "INVALID_TRANSITION",
-        message: "Internship status changed concurrently. Please retry.",
-        internship: current,
+        message: "Internship status changed concurrently. Refresh and review the listing again.",
       };
     }
 

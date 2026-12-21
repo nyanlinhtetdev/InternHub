@@ -1,4 +1,5 @@
 const adminService = require("../services/admin.service");
+const { validateReason } = require("../services/adminInternshipPolicy");
 const reportService = require("../services/report.service");
 const moderationLogService = require("../services/moderationLog.service");
 
@@ -75,27 +76,9 @@ const listEmployers = async (req, res) => {
 };
 
 function parseOptionalReason(req, res) {
-  const { reason } = req.body || {};
-  if (reason === undefined || reason === null || reason === "") {
-    return { ok: true, reason: null };
-  }
-  if (typeof reason !== "string") {
-    res.status(400).json({
-      success: false,
-      message: "Reason must be a string",
-    });
-    return { ok: false };
-  }
-  const trimmed = reason.trim();
-  if (!trimmed) return { ok: true, reason: null };
-  if (trimmed.length > 1000) {
-    res.status(400).json({
-      success: false,
-      message: "Reason must be 1000 characters or less",
-    });
-    return { ok: false };
-  }
-  return { ok: true, reason: trimmed };
+  const result = validateReason(req.body?.reason);
+  if (!result.ok) res.status(400).json({ success: false, message: result.message });
+  return result;
 }
 
 const setEmployerVerificationHandler = (verificationStatus, successMessage) => async (req, res) => {
@@ -246,21 +229,11 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
         });
       }
 
-      if (result.code === "EXPIRED") {
+      if (result.code === "EXPIRED" || result.code === "INVALID_TRANSITION") {
         return res.status(409).json({
           success: false,
           code: result.code,
           message: result.message,
-          internship: result.internship,
-        });
-      }
-
-      if (result.code === "INVALID_TRANSITION") {
-        return res.status(409).json({
-          success: false,
-          code: result.code,
-          message: result.message,
-          internship: result.internship,
         });
       }
 
@@ -269,7 +242,7 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
           success: false,
           code: result.code,
           message: result.message,
-          internship: result.internship,
+          internship: { status: result.internship.status },
         });
       }
 

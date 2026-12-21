@@ -707,6 +707,124 @@ test("Admin internship list excludes private drafts and does not read an explici
   assert.equal(findManyCalls, 0);
 });
 
+function reviewRow() {
+  return {
+    id: 5, version: 4, status: "PENDING", employerId: 9,
+    title: "Developer", companyName: "Snapshot", location: "Yangon", workType: "ONSITE",
+    description: "Build tools", requirements: "JS", noExperienceRequired: true,
+    deadline: new Date(FUTURE_DEADLINE),
+    employer: {
+      id: 9, companyName: "Current name", verificationStatus: "APPROVED",
+      registrationNumber: "private", user: { id: 42, role: "EMPLOYER", isActive: true, email: "private" },
+    },
+  };
+}
+
+test("APR: review list exposes minimal eligibility, keeps snapshot and separates publication", async () => {
+  let selection;
+  prismaMock.internship.findMany = async ({ select }) => {
+    selection = select;
+    return [reviewRow(), { ...reviewRow(), id: 6, employerId: null, employer: null }];
+  };
+  const res = createResponse();
+  await adminController.listInternships({ query: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(selection.employer.select, {
+    id: true, companyName: true, verificationStatus: true,
+    user: { select: { role: true, isActive: true } },
+  });
+  const [owned, unlinked] = res.body.internships;
+  assert.equal(owned.version, 4);
+  assert.equal(owned.companyName, "Snapshot");
+  assert.deepEqual(owned.employer, {
+    id: 9, companyName: "Current name", verificationStatus: "APPROVED", accountActive: true,
+  });
+  assert.deepEqual(owned.approvalEligibility, { eligible: true, code: null });
+  assert.equal(owned.publicationAvailable, false);
+  assert.equal(unlinked.employer, null);
+  assert.deepEqual(unlinked.approvalEligibility, { eligible: false, code: "PUBLICATION_BLOCKED" });
+  assert.equal(unlinked.publicationAvailable, false);
+});
+
+test("APR: eligible owned internship remains blocked on the live path without writes or logs", async () => {
+  prismaMock.internship.findUnique = async () => reviewRow();
+  prismaMock.internship.updateMany = async () => assert.fail("unexpected approval");
+  prismaMock.moderationLog.create = async () => assert.fail("unexpected audit");
+  const res = createResponse();
+  await adminController.approveInternship({ user: { id: 1 }, params: { id: "5" }, body: { version: 4 } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "PUBLICATION_BLOCKED");
+  assert.deepEqual(res.body.internship, { status: "PENDING" });
+});
+
+for (const status of ["DRAFT", "APPROVED"]) {
+  test(`APR: lost rejection race against ${status} returns only safe metadata`, async () => {
+    let reads = 0;
+    prismaMock.internship.findUnique = async () => ++reads === 1 ? reviewRow() : {
+      ...reviewRow(), status, title: "Private replacement", version: 5,
+    };
+    prismaMock.internship.updateMany = async () => ({ count: 0 });
+    prismaMock.moderationLog.create = async () => assert.fail("conflict cannot log");
+    const res = createResponse();
+    await adminController.rejectInternship({ user: { id: 1 }, params: { id: "5" }, body: {} }, res);
+    assert.equal(res.statusCode, status === "DRAFT" ? 403 : 409);
+    assert.equal(res.body.code, status === "DRAFT" ? "PRIVATE_DRAFT_ACCESS_BLOCKED" : "INVALID_TRANSITION");
+    assert.deepEqual(Object.keys(res.body).sort(), ["code", "message", "success"]);
+    assert.doesNotMatch(JSON.stringify(res.body), /Private replacement/);
+  });
+}
+
+function withdrawnReport() {
+  return {
+    id: 7, internshipId: 5, reason: "Original report", status: "OPEN",
+    internship: { id: 5, status: "DRAFT", title: "Private edit", companyName: "Private name",
+      sourceUrl: "https://private.example", location: "Private location" },
+  };
+}
+
+test("APR: report list preserves history and pagination but hides withdrawn internship", async () => {
+  const visible = { ...withdrawnReport(), id: 8, internship: { id: 6, status: "CLOSED", title: "Visible" } };
+  prismaMock.report.findMany = async () => [withdrawnReport(), visible];
+  prismaMock.report.count = async () => 2;
+  const res = createResponse();
+  await adminController.listReports({ query: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.total, 2);
+  assert.deepEqual(res.body.items, [{ ...withdrawnReport(), internship: null }, visible]);
+});
+
+test("APR: existing report detail hides the listing after withdrawal", async () => {
+  const row = withdrawnReport();
+  row.internship.status = "PENDING";
+  prismaMock.report.findUnique = async () => row;
+  assert.equal((await reportService.getReportById(7)).internship.id, 5);
+  row.internship.status = "DRAFT";
+  const res = createResponse();
+  await adminController.getReportById({ params: { id: "7" } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.report, { ...withdrawnReport(), internship: null });
+});
+
+test("APR: resolving a report still logs the decision without exposing a withdrawn draft", async () => {
+  let resolved = false;
+  const logs = [];
+  prismaMock.report.findUnique = async () => resolved
+    ? { ...withdrawnReport(), status: "RESOLVED", resolutionNote: "Reviewed" }
+    : { id: 7, status: "OPEN" };
+  prismaMock.report.updateMany = async () => { resolved = true; return { count: 1 }; };
+  prismaMock.moderationLog.create = async ({ data }) => logs.push(data);
+  const res = createResponse();
+  await adminController.resolveReport({
+    params: { id: "7" }, user: { id: 1 }, body: { resolutionNote: "Reviewed" },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].actionType, "RESOLVE_REPORT");
+  assert.deepEqual(res.body.report, {
+    ...withdrawnReport(), status: "RESOLVED", resolutionNote: "Reviewed", internship: null,
+  });
+});
+
 test("Curated duplicate detection never searches private drafts", async () => {
   let where = null;
   prismaMock.internship.findMany = async (args) => {

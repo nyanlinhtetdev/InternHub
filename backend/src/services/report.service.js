@@ -80,6 +80,12 @@ async function createReport({ internshipId, reporterId, reason }) {
   }
 }
 
+// A reported submission can later be withdrawn or revised into a private draft.
+// Keep the historical report and its internshipId, but not the draft's live fields.
+function redactDraft(report) {
+  return report?.internship?.status === "DRAFT" ? { ...report, internship: null } : report;
+}
+
 async function listReports({ status, page = 1, pageSize = 10 }) {
   const where = status ? { status } : undefined;
   const skip = (page - 1) * pageSize;
@@ -132,11 +138,11 @@ async function listReports({ status, page = 1, pageSize = 10 }) {
     prisma.report.count({ where }),
   ]);
 
-  return { items, total, page, pageSize };
+  return { items: items.map(redactDraft), total, page, pageSize };
 }
 
 async function getReportById(id) {
-  return prisma.report.findUnique({
+  const report = await prisma.report.findUnique({
     where: { id },
     select: {
       id: true,
@@ -179,6 +185,7 @@ async function getReportById(id) {
       },
     },
   });
+  return redactDraft(report);
 }
 
 async function resolveReport({ reportId, adminId, resolutionNote }) {
@@ -277,7 +284,7 @@ async function resolveReport({ reportId, adminId, resolutionNote }) {
       },
     });
 
-    return { ok: true, report: updated };
+    return { ok: true, report: redactDraft(updated) };
   });
 }
 

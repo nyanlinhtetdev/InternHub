@@ -6,6 +6,11 @@ require("dotenv").config();
 const { authorizeRoles } = require("../src/middleware/role.middleware");
 const adminController = require("../src/controllers/admin.controller");
 const adminService = require("../src/services/admin.service");
+const {
+  evaluateEmployerApproval,
+  evaluateReviewedTransition,
+  validateModerationRequest,
+} = require("../src/services/adminInternshipPolicy");
 
 function createResponse() {
   return {
@@ -27,6 +32,130 @@ function createResponse() {
 const NOW = new Date("2026-01-15T00:00:00.000Z");
 const FUTURE_DEADLINE = new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
 const PAST_DEADLINE = new Date(NOW.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+function submittedListing(overrides = {}) {
+  return {
+    id: 150, version: 4, status: "PENDING", employerId: 9,
+    companyName: "Submitted name", title: "Developer", location: "Yangon",
+    description: "Build features", requirements: "JavaScript", workType: "REMOTE",
+    deadline: new Date(FUTURE_DEADLINE), noExperienceRequired: true,
+    employer: {
+      id: 9, companyName: "Renamed company", verificationStatus: "APPROVED",
+      user: { id: 42, role: "EMPLOYER", isActive: true },
+    },
+    ...overrides,
+  };
+}
+
+const eligible = { eligible: true, code: null };
+
+test("APR: verified profile ID (not account ID) qualifies without curated fields or snapshot changes", () => {
+  const row = submittedListing();
+  const before = structuredClone(row);
+  assert.deepEqual(evaluateEmployerApproval(row, 4, NOW), eligible);
+  assert.deepEqual(row, before);
+  assert.deepEqual(evaluateReviewedTransition(row, "APPROVE", 4, NOW), eligible);
+  assert.equal(adminService.evaluateInternshipModeration(row, "APPROVE", NOW).code, "PUBLICATION_BLOCKED");
+});
+
+for (const [name, changes, code] of [
+  ["missing owner", { employerId: null }, "PUBLICATION_BLOCKED"],
+  ["missing profile", { employer: null }, "PUBLICATION_BLOCKED"],
+  ["account ID used as profile ID", { employerId: 42 }, "PUBLICATION_BLOCKED"],
+  ["draft", { status: "DRAFT" }, "PRIVATE_DRAFT_ACCESS_BLOCKED"],
+  ["elapsed deadline", { deadline: new Date(PAST_DEADLINE) }, "EXPIRED"],
+  ["deadline at decision", { deadline: NOW }, "EXPIRED"],
+  ["absent deadline", { deadline: null }, "INCOMPLETE_LISTING"],
+  ["invalid deadline", { deadline: new Date(NaN) }, "INCOMPLETE_LISTING"],
+  ["unsupported work type", { workType: "HYBRID" }, "INCOMPLETE_LISTING"],
+  ["experience required", { noExperienceRequired: false }, "POSTING_POLICY_VIOLATION"],
+  ["non-boolean experience policy", { noExperienceRequired: "true" }, "POSTING_POLICY_VIOLATION"],
+]) {
+  test(`APR: blocks ${name} without echoing the listing`, () => {
+    assert.deepEqual(evaluateEmployerApproval(submittedListing(changes), 4, NOW), { eligible: false, code });
+  });
+}
+
+test("APR: missing internship and all non-pending states fail closed", () => {
+  assert.equal(evaluateEmployerApproval(null, 4, NOW).code, "NOT_FOUND");
+  for (const status of ["APPROVED", "CLOSED", "REJECTED", "REMOVED"]) {
+    assert.equal(evaluateEmployerApproval(submittedListing({ status }), 4, NOW).code, "INVALID_TRANSITION");
+  }
+});
+
+for (const status of ["PENDING", "REJECTED", "DEACTIVATED"]) {
+  test(`APR: ${status} employer cannot qualify`, () => {
+    const row = submittedListing();
+    row.employer.verificationStatus = status;
+    assert.equal(evaluateEmployerApproval(row, 4, NOW).code, "EMPLOYER_NOT_APPROVED");
+  });
+}
+
+test("APR: requires an existing active EMPLOYER account", () => {
+  const row = submittedListing();
+  for (const user of [null, { role: "USER", isActive: true }, { role: "ADMIN", isActive: true }]) {
+    row.employer.user = user;
+    assert.equal(evaluateEmployerApproval(row, 4, NOW).code, "PUBLICATION_BLOCKED");
+  }
+  row.employer.user = { role: "EMPLOYER", isActive: false };
+  assert.equal(evaluateEmployerApproval(row, 4, NOW).code, "EMPLOYER_INACTIVE");
+});
+
+test("APR: every required text field must contain non-whitespace text", () => {
+  for (const key of ["title", "companyName", "location", "description", "requirements"]) {
+    for (const value of [undefined, null, " \t\n", 1]) {
+      const row = submittedListing({ [key]: value });
+      assert.equal(evaluateEmployerApproval(row, 4, NOW).code, "INCOMPLETE_LISTING", key);
+    }
+  }
+});
+
+test("APR: request and approval require an explicit positive PostgreSQL Int version", () => {
+  for (const version of [undefined, null, 0, -1, 1.5, true, "4", [4], NaN, Infinity, 2147483648]) {
+    assert.equal(validateModerationRequest({ version }).code, "INVALID_VERSION");
+    assert.equal(evaluateEmployerApproval(submittedListing(), version, NOW).code, "INVALID_VERSION");
+  }
+  for (const version of [1, 2147483647]) {
+    assert.deepEqual(validateModerationRequest({ version }), { ok: true, version, reason: null });
+  }
+});
+
+test("APR: proposed contract validates trimmed reasons and rejects client-controlled fields", () => {
+  const parse = (body) => validateModerationRequest(body);
+  assert.deepEqual(parse({ version: 4, reason: " Reviewed listing. " }),
+    { ok: true, version: 4, reason: "Reviewed listing." });
+  for (const reason of [null, "", "   "]) assert.equal(parse({ version: 4, reason }).reason, null);
+  assert.equal(parse({ version: 4, reason: "a".repeat(1000) }).ok, true);
+  for (const reason of [false, 12, [], "a".repeat(1001)]) {
+    assert.equal(parse({ version: 4, reason }).code, "VALIDATION_ERROR");
+  }
+  for (const key of ["adminId", "employerId", "status", "verificationStatus", "eligible", "title"]) {
+    assert.equal(parse({ version: 4, [key]: 1 }).code, "VALIDATION_ERROR");
+  }
+  for (const body of [undefined, null, [], "4"]) assert.equal(parse(body).ok, false);
+});
+
+test("APR: all reviewed decisions reject missing and stale versions, including resubmission", () => {
+  for (const action of ["APPROVE", "REJECT", "CLOSE"]) {
+    const row = submittedListing({ status: action === "CLOSE" ? "APPROVED" : "PENDING" });
+    assert.equal(evaluateReviewedTransition(row, action, undefined, NOW).code, "INVALID_VERSION");
+    assert.equal(evaluateReviewedTransition(row, action, 2, NOW).code, "VERSION_CONFLICT");
+    assert.deepEqual(evaluateReviewedTransition(row, action, 4, NOW), eligible);
+    row.status = "DRAFT";
+    assert.equal(evaluateReviewedTransition(row, action, 2, NOW).code, "PRIVATE_DRAFT_ACCESS_BLOCKED");
+  }
+});
+
+test("APR: defensive rejection and closing use state and version, not publication eligibility", () => {
+  const row = submittedListing({ deadline: new Date(PAST_DEADLINE) });
+  row.employer.verificationStatus = "REJECTED";
+  assert.deepEqual(evaluateReviewedTransition(row, "REJECT", 4, NOW), eligible);
+  assert.equal(evaluateReviewedTransition(row, "CLOSE", 4, NOW).code, "INVALID_TRANSITION");
+  row.status = "APPROVED";
+  assert.deepEqual(evaluateReviewedTransition(row, "CLOSE", 4, NOW), eligible);
+  assert.equal(evaluateReviewedTransition(row, "REJECT", 4, NOW).code, "INVALID_TRANSITION");
+  assert.equal(evaluateReviewedTransition(row, "REMOVE", 4, NOW).code, "INVALID_ACTION");
+});
 
 function validCuratedPayload(overrides = {}) {
   return {
