@@ -3,9 +3,11 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, Bookmark, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft,
-  ChevronRight, GraduationCap, Home, LogOut, MapPin, Search, SlidersHorizontal, UserRound,
+  ChevronRight, FileText, GraduationCap, Home, LogOut, MapPin, Search, SlidersHorizontal, UserRound,
 } from "lucide-react";
 import { logoutUser, request, type Session } from "../account/api";
+import ApplyButton from "../applications/ApplyButton";
+import { loadMyApplicationMap, type ApplicationStatus } from "../applications/api";
 import "./discovery-responsive.css";
 
 type Item = {
@@ -79,6 +81,7 @@ export function DiscoveryHeader({ session }: Props) {
             <div className="absolute right-0 z-30 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
               <p className="truncate px-3 py-2 text-sm font-bold">{session.user.name}</p>
               <Link to="/profile" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-slate-50"><UserRound size={17} />My account</Link>
+              <Link to="/applications" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-slate-50"><FileText size={17} />My applications</Link>
               <Link to="/saved" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm hover:bg-slate-50"><Bookmark size={17} />Saved internships</Link>
               <button disabled={busy} onClick={() => void signOut()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"><LogOut size={17} />{busy ? "Signing out..." : "Sign out"}</button>
               {error && <p role="alert" className="px-3 py-2 text-xs text-red-700">{error}</p>}
@@ -211,7 +214,21 @@ export function HomeDashboard({ session }: { session: Session }) {
     </div>
   </Shell>;
 }
-function DetailContent({ item, session, action }: { item: Item; session: Session | null; action: ReactNode }) {
+function useApplied(session: Session | null) {
+  const [map, setMap] = useState<Map<number, { id: number; status: ApplicationStatus }>>(() => new Map());
+  const token = session?.user.role === "USER" ? session.token : undefined;
+  useEffect(() => {
+    let live = true;
+    if (token) {
+      loadMyApplicationMap(token)
+        .then(next => { if (live) setMap(next); })
+        .catch(() => {});
+    }
+    return () => { live = false; };
+  }, [token]);
+  return map;
+}
+function DetailContent({ item, session, action, existingApplication }: { item: Item; session: Session | null; action: ReactNode; existingApplication?: { id: number; status: ApplicationStatus } | null }) {
   const [report, setReport] = useState(false), [notice, setNotice] = useState(""), [sending, setSending] = useState(false);
   const source = safeURL(item.sourceUrl);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -223,7 +240,7 @@ function DetailContent({ item, session, action }: { item: Item; session: Session
     <div className="flex items-start justify-between gap-3"><div className="flex gap-3"><CompanyMark item={item} /><div><h2 className="break-words text-xl font-bold leading-tight sm:text-2xl">{item.title}</h2><p className="mt-1 text-sm text-slate-600">{item.companyName}</p></div></div>{action}</div>
     <div className="mt-4 space-y-3"><Meta item={item} /><Tags item={item} /></div>
     <div className="mt-5 flex flex-wrap gap-2">
-      {item.available && source ? <a className={button} href={source} target="_blank" rel="noreferrer">Apply at source <ArrowRight size={16} /></a> : <button disabled className={button}>{item.available ? "Online applications coming soon" : "Applications unavailable"}</button>}
+      <ApplyButton item={item} existingApplication={existingApplication} />
       {session && <button className={secondary} onClick={() => setReport(!report)}>Report listing</button>}
     </div>
     {report && <form onSubmit={submit} className="mt-4 space-y-3"><label className="block text-sm font-semibold">Reason<textarea name="reason" required maxLength={1000} className={field} /></label><button disabled={sending} className={button}>Submit report</button></form>}
@@ -240,6 +257,7 @@ export function Discovery({ session }: Props) {
   const query = params.toString();
   const { result, error } = useListings(session?.token, query);
   const saved = useSaved(session);
+  const applied = useApplied(session);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
   const selected = result?.items.find(i => i.id === selectedId) || result?.items[0];
@@ -275,7 +293,7 @@ export function Discovery({ session }: Props) {
         </article>)}</div>
         {result.total > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 p-4"><button className={secondary} disabled={result.page <= 1} onClick={() => page(result.page - 1)}><ChevronLeft size={16} />Previous</button><span className="text-xs text-slate-600">Page {result.page} of {Math.ceil(result.total / result.pageSize)}</span><button className={secondary} disabled={result.page * result.pageSize >= result.total} onClick={() => page(result.page + 1)}>Next <ChevronRight size={16} /></button></div>}
       </section>
-      <div id="internship-preview" className="hidden min-w-0 lg:block">{selected ? <><DetailContent key={selected.id} item={selected} session={session} action={saved.action(selected, true)} /><Link to={"/internships/" + selected.id} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-blue-700">Open full details <ArrowRight size={16} /></Link></> : <div className={panel + " p-10 text-center text-sm text-slate-500"}><BriefcaseBusiness className="mx-auto mb-3 text-slate-400" size={32} />Select an internship to see its details.</div>}</div>
+      <div id="internship-preview" className="hidden min-w-0 lg:block">{selected ? <><DetailContent key={selected.id} item={selected} session={session} action={saved.action(selected, true)} existingApplication={applied.get(selected.id)} /><Link to={"/internships/" + selected.id} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-blue-700">Open full details <ArrowRight size={16} /></Link></> : <div className={panel + " p-10 text-center text-sm text-slate-500"}><BriefcaseBusiness className="mx-auto mb-3 text-slate-400" size={32} />Select an internship to see its details.</div>}</div>
     </div>}
   </Shell>;
 }
@@ -290,13 +308,14 @@ export function Details({ session }: Props) {
   const { id } = useParams();
   const [item, setItem] = useState<Item | null>(null), [error, setError] = useState("");
   const saved = useSaved(session);
+  const applied = useApplied(session);
   useEffect(() => {
     let live = true;
     request<{ item: Item }>("/internships/" + id, "GET", undefined, session?.token).then(r => { if (live) setItem(r.item); }).catch(e => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [id, session?.token]);
   return <Shell session={session}><div className="mx-auto max-w-4xl"><Link to="/internships" className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700"><ChevronLeft size={18} />All internships</Link>
-    {(error || saved.error) && <p role="alert" className="mb-4 text-sm text-red-700">{error || saved.error}</p>}{!error && (!item || String(item.id) !== id ? <p role="status">Loading internship…</p> : <DetailContent key={item.id} item={item} session={session} action={saved.action(item)} />)}
+    {(error || saved.error) && <p role="alert" className="mb-4 text-sm text-red-700">{error || saved.error}</p>}{!error && (!item || String(item.id) !== id ? <p role="status">Loading internship…</p> : <DetailContent key={item.id} item={item} session={session} action={saved.action(item)} existingApplication={applied.get(item.id)} />)}
   </div></Shell>;
 }
 export function Landing({ session }: Props) {

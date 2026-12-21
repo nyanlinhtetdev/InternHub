@@ -6,6 +6,7 @@ const healthRoutes = require("./routes/health.routes");
 const authRoutes = require("./routes/auth.routes");
 const profileRoutes = require("./routes/profile.routes");
 const employerRoutes = require("./routes/employer.routes");
+const applicationRoutes = require("./routes/application.routes");
 
 const discovery = require("./routes/discovery.routes");
 const app = express();
@@ -78,6 +79,7 @@ app.use("/api/employer", employerRoutes);
 
 app.use("/api/internships", discovery.router);
 app.use("/api/bookmarks", discovery.saved);
+app.use("/api/applications", applicationRoutes);
 // Supertest imports the same Express app without starting the production listener.
 if (require.main === module) {
   app.listen(PORT, () => {

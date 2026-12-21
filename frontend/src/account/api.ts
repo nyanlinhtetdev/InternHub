@@ -171,6 +171,27 @@ export async function downloadCV(token: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export async function downloadAuthorizedFile(
+  path: string,
+  fallbackFilename: string,
+  token: string
+) {
+  const res = await authorized(path, "GET", token);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.message || "Unable to download file.");
+  }
+  const header = res.headers.get("Content-Disposition") || "";
+  const match = /filename="?([^";]+)"?/i.exec(header);
+  const filename = match?.[1]?.trim() || fallbackFilename;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function deleteCV(token: string) {
   return request<{ success: boolean; message: string }>("/profile/cv", "DELETE", undefined, token);
 }
