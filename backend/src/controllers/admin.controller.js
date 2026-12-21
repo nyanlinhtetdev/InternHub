@@ -75,6 +75,31 @@ const listEmployers = async (req, res) => {
   }
 };
 
+const listCompanyHistory = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const userId = parseUserId(req);
+  if (!userId) {
+    return res.status(400).json({ success: false, message: "Invalid employer user ID" });
+  }
+  const { page = "1", pageSize = "10", ...other } = req.query;
+  const number = parsePositiveIntParam(page);
+  const size = parsePositiveIntParam(pageSize);
+  if (!number || number > 100000 || !size || size > 50 || Object.keys(other).length) {
+    return res.status(400).json({ success: false, message: "Invalid history pagination" });
+  }
+
+  try {
+    const history = await adminService.listCompanyHistory(userId, number, size);
+    if (!history) {
+      return res.status(404).json({ success: false, message: "Employer profile not found" });
+    }
+    return res.status(200).json({ success: true, ...history });
+  } catch (error) {
+    console.error("Admin company history error:", error.name);
+    return res.status(500).json({ success: false, message: "Unable to load company history." });
+  }
+};
+
 function parseOptionalReason(req, res) {
   const result = validateReason(req.body?.reason);
   if (!result.ok) res.status(400).json({ success: false, message: result.message });
@@ -582,6 +607,7 @@ const listModerationLogs = async (req, res) => {
 module.exports = {
   getDashboardStats,
   listEmployers,
+  listCompanyHistory,
   approveEmployer,
   rejectEmployer,
   listInternships,

@@ -117,6 +117,28 @@ export async function getEmployers(token: string, status?: VerificationStatus) {
   );
 }
 
+export type CompanyHistoryField = "companyName" | "companyAddress" | "companyWebsite" |
+  "contactName" | "registrationNumber" | "verificationStatus";
+
+type CompanyChange = { field: CompanyHistoryField } & (
+  | { redacted: true }
+  | { redacted?: false; from: string; to: string }
+);
+
+export type CompanyHistoryPage = {
+  success: true;
+  items: { id: number; actorId: number; createdAt: string; changes: CompanyChange[] }[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+export function getCompanyHistory(token: string, userId: number, page: number) {
+  return request<CompanyHistoryPage>(
+    `/admin/employers/${userId}/history?page=${page}&pageSize=10`, "GET", undefined, token
+  );
+}
+
 export async function approveEmployer(token: string, userId: number, reason?: string) {
   return request<{ success: boolean; message: string; employer: AdminEmployer; changed?: boolean }>(
     `/admin/employers/${userId}/approve`,

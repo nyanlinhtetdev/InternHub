@@ -171,6 +171,74 @@ async function listEmployers({ verificationStatus } = {}) {
   });
 }
 
+const COMPANY_HISTORY_FIELDS = [
+  "companyName", "companyAddress", "companyWebsite", "contactName", "registrationNumber", "verificationStatus",
+];
+
+function safeHistoryValue(field, value) {
+  if (typeof value !== "string" || !value.trim() || value.length > 500) return false;
+  switch (field) {
+    case "verificationStatus":
+      return VERIFICATION_STATUSES.includes(value);
+    case "companyWebsite": {
+      // Paths, credentials, query parameters and fragments can contain private links.
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return ["https:", "http:"].includes(url.protocol) &&
+        (value === url.origin || value === url.origin + "/");
+    }
+    case "companyName":
+    case "companyAddress":
+      return /^[\p{L}\p{M}\p{N}\p{Zs}.,'’()&/#-]+$/u.test(value) &&
+        !/\b(?:bearer|password|token|secret)\b|\.pdf\b|[a-z0-9]{32,}/i.test(value);
+    default:
+      // Contact names and registration identifiers are change indicators only.
+      return false;
+  }
+}
+
+function companyHistoryChanges(changes) {
+  const result = [];
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return result;
+  for (const field of COMPANY_HISTORY_FIELDS) {
+    const change = changes[field];
+    if (!change || typeof change !== "object" || Array.isArray(change) ||
+        !Object.hasOwn(change, "from") || !Object.hasOwn(change, "to")) continue;
+    const { from, to } = change;
+    if (safeHistoryValue(field, from) && safeHistoryValue(field, to)) {
+      result.push({ field, from, to });
+    } else {
+      result.push({ field, redacted: true });
+    }
+  }
+  return result;
+}
+
+async function listCompanyHistory(userId, page, pageSize) {
+  // The URL identifies the account. The relation scopes both queries to EmployerProfile.id.
+  const profile = await prisma.employerProfile.findUnique({
+    where: { userId },
+    select: {
+      _count: { select: { auditLog: true } },
+      auditLog: {
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: { id: true, actorId: true, createdAt: true, changes: true },
+      },
+    },
+  });
+  if (!profile) return null;
+  return {
+    page,
+    pageSize,
+    total: profile._count.auditLog,
+    items: profile.auditLog.map(({ id, actorId, createdAt, changes }) => ({
+      id, actorId, createdAt, changes: companyHistoryChanges(changes),
+    })),
+  };
+}
+
 const EMPLOYER_SELECT = {
   id: true,
   userId: true,
@@ -674,6 +742,7 @@ module.exports = {
   DEACTIVATED_TRANSITION_BLOCKED,
   getDashboardStats,
   listEmployers,
+  listCompanyHistory,
   setEmployerVerification,
   listInternships,
   evaluateInternshipModeration,

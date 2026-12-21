@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Building2, CheckCircle2, ExternalLink, RefreshCw, ShieldX, X } from "lucide-react";
+import { AlertCircle, Building2, CheckCircle2, ExternalLink, History, RefreshCw, ShieldX, X } from "lucide-react";
+import CompanyHistory from "./CompanyHistory";
 import {
   approveEmployer,
   formatAdminApiError,
@@ -55,6 +56,7 @@ export default function AdminEmployers({ token }: Props) {
   const [busyUserId, setBusyUserId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ employer: AdminEmployer; action: "approve" | "reject" } | null>(null);
   const [reason, setReason] = useState("");
+  const [historyUserId, setHistoryUserId] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -78,6 +80,7 @@ export default function AdminEmployers({ token }: Props) {
   }, [token, filter, reloadKey]);
 
   function refresh() {
+    setHistoryUserId(null);
     setLoading(true);
     setError(null);
     setReloadKey((k) => k + 1);
@@ -141,7 +144,7 @@ export default function AdminEmployers({ token }: Props) {
           <button
             key={f}
             type="button"
-            onClick={() => { setFilter(f); setLoading(true); setError(null); }}
+            onClick={() => { if (filter !== f) { setHistoryUserId(null); setFilter(f); setLoading(true); setError(null); } }}
             className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
           >
             {f === "ALL" ? "All" : f}
@@ -198,7 +201,7 @@ export default function AdminEmployers({ token }: Props) {
                     <div><dt className="text-slate-500">Last updated</dt><dd className="text-slate-700">{formatAdminDate(emp.updatedAt)}</dd></div>
                   </dl>
                 </div>
-                <div className="flex shrink-0 flex-row gap-2 lg:flex-col">
+                <div className="flex flex-wrap gap-2 lg:max-w-xs lg:flex-col">
                   {emp.verificationStatus === "DEACTIVATED" ? (
                     <p className="self-start text-xs text-slate-500 lg:self-end lg:text-right">
                       Reactivation requires a dedicated workflow; ordinary verification actions are unavailable.
@@ -220,8 +223,17 @@ export default function AdminEmployers({ token }: Props) {
                   >
                     <ShieldX size={16} /> Reject
                   </button>
+                  <button type="button" aria-expanded={historyUserId === emp.userId}
+                    aria-controls={historyUserId === emp.userId ? `history-${emp.userId}` : undefined}
+                    onClick={() => setHistoryUserId(current => current === emp.userId ? null : emp.userId)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <History size={16} /> {historyUserId === emp.userId ? "Hide History" : "View History"}
+                  </button>
                 </div>
               </div>
+              {historyUserId === emp.userId && (
+                <CompanyHistory token={token} userId={emp.userId} companyName={emp.companyName} />
+              )}
             </article>
           ))}
         </div>

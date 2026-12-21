@@ -933,6 +933,121 @@ test("Ordinary employer approve/reject cannot reactivate a DEACTIVATED employer"
   }
 });
 
+function historyClient(t, findUnique) {
+  const express = require("express");
+  const jwt = require("jsonwebtoken");
+  const request = require("supertest");
+  const app = express();
+  app.use("/api/admin", require("../src/routes/admin.routes"));
+  const previous = { session: prismaMock.session, employerProfile: prismaMock.employerProfile };
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = require("node:crypto").randomBytes(48).toString("hex");
+  t.after(() => {
+    Object.assign(prismaMock, previous);
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
+  prismaMock.employerProfile = { findUnique };
+  prismaMock.session = {
+    findFirst: async ({ where }) => ({
+      id: where.id,
+      user: { id: where.userId, isActive: where.userId !== 4,
+        role: { 1: "ADMIN", 2: "USER", 3: "EMPLOYER", 4: "ADMIN" }[where.userId] },
+    }),
+  };
+  return (path = "42/history", actor = 1, method = "get") => {
+    const req = request(app)[method](`/api/admin/employers/${path}`);
+    if (!actor) return req;
+    const token = jwt.sign({ userId: actor, sessionId: "history-test" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    return req.auth(token, { type: "bearer" });
+  };
+}
+
+test("CO-09: company audit history is admin-only and has no mutation handlers", async t => {
+  const read = historyClient(t, async () => assert.fail("unauthorized query"));
+  for (const [actor, status] of [[0, 401], [2, 403], [3, 403], [4, 401]]) {
+    await read("42/history", actor).expect(status);
+  }
+  for (const method of ["post", "put", "patch", "delete"]) {
+    await read("42/history", 1, method).expect(404);
+  }
+});
+
+test("CO-09: invalid IDs, ambiguous parameters and unbounded pages fail before reading history", async t => {
+  const read = historyClient(t, async () => assert.fail("invalid query"));
+  for (const id of ["0", "-1", "1.5", "01", "NaN", "2147483648"]) {
+    await read(`${id}/history`).expect(400);
+  }
+  for (const query of ["page=0", "page=100001", "pageSize=51", "pageSize=0", "page=1&page=2", "employerId=9"]) {
+    await read(`42/history?${query}`).expect(400);
+  }
+});
+
+test("CO-09: distinguish missing employer from an existing company with no changes", async t => {
+  const read = historyClient(t, async ({ where }) => where.userId === 42
+    ? { _count: { auditLog: 0 }, auditLog: [] } : null);
+  await read("9/history").expect(404);
+  const { body } = await read().expect(200).expect("Cache-Control", "no-store");
+  assert.deepEqual(body, { success: true, page: 1, pageSize: 10, total: 0, items: [] });
+});
+
+test("CO-09: page by account's profile, newest timestamp then ID, only safe actor and field data", async t => {
+  const createdAt = "2026-12-21T08:00:00.000Z";
+  const companyName = { from: "Old Co", to: "New Co" };
+  const verificationStatus = { from: "REJECTED", to: "PENDING" };
+  const hidden = { from: "private", to: "private replacement" };
+  let query;
+  const read = historyClient(t, async args => {
+    query = args;
+    return {
+      id: 9, user: { email: "private" }, _count: { auditLog: 5 },
+      auditLog: [
+        { id: 8, employerId: 9, actorId: 42, createdAt, token: "private", changes: {
+          companyName: { ...companyName, session: "private" }, contactName: hidden, registrationNumber: hidden,
+          passwordHash: hidden, email: hidden, session: hidden, cv: hidden, document: hidden,
+          companyWebsite: { from: "https://company.test", to: "https://company.test/cv?token=private" },
+          companyAddress: { from: "Yangon", to: { token: "private" } },
+        } },
+        { id: 7, actorId: 42, createdAt, changes: { verificationStatus } },
+      ],
+    };
+  });
+  const { body } = await read("42/history?page=2&pageSize=2").expect(200);
+  assert.deepEqual(query.where, { userId: 42 });
+  assert.deepEqual(query.select.auditLog.orderBy, [{ createdAt: "desc" }, { id: "desc" }]);
+  assert.equal(query.select.auditLog.skip, 2);
+  assert.equal(query.select.auditLog.take, 2);
+  assert.deepEqual(body, { success: true, page: 2, pageSize: 2, total: 5, items: [
+    { id: 8, actorId: 42, createdAt, changes: [
+      { field: "companyName", ...companyName }, { field: "companyAddress", redacted: true },
+      { field: "companyWebsite", redacted: true }, { field: "contactName", redacted: true },
+      { field: "registrationNumber", redacted: true },
+    ] },
+    { id: 7, actorId: 42, createdAt, changes: [{ field: "verificationStatus", ...verificationStatus }] },
+  ] });
+});
+
+test("CO-09: malformed JSON, credential URLs and unsupported status values are not returned", async t => {
+  const read = historyClient(t, async () => ({
+    _count: { auditLog: 4 },
+    auditLog: [null, ["private"], { companyName: { value: "private" } }, {
+      companyWebsite: { from: "https://private@example.test", to: "https://example.test" },
+      verificationStatus: { from: "private", to: "PENDING" },
+    }].map((changes, id) => ({ id, changes, actorId: 42, createdAt: new Date() })),
+  }));
+  const { body } = await read().expect(200);
+  assert.doesNotMatch(JSON.stringify(body), /private/);
+  assert.deepEqual(body.items.map(item => item.changes.length), [0, 0, 0, 2]);
+});
+
+test("CO-09: history failures never expose internal errors", async t => {
+  t.mock.method(console, "error", () => {});
+  const read = historyClient(t, async () => { throw new Error("private query details"); });
+  const { body } = await read().expect(500);
+  assert.equal(body.success, false);
+  assert.doesNotMatch(JSON.stringify(body), /private/);
+});
+
 test("HTTP integration: admin moderation-logs route enforces real auth/role (mocked DB)", async () => {
   const express = require("express");
   const jwt = require("jsonwebtoken");

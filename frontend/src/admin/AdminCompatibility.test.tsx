@@ -113,6 +113,96 @@ test('ADM-COMPAT-02: DEACTIVATED employers can be filtered but not reactivated',
   await at('/admin/employers')
 })
 
+function visitEmployers() {
+  server.use(restore(), http.get(apiUrl + '/admin/employers', ({ request }) => {
+    const status = new URL(request.url).searchParams.get('status')
+    return HttpResponse.json({ success: true, employers: [{
+      id: 9, userId: 42, companyName: 'River Labs', verificationStatus: status,
+      user: { name: 'May', email: 'may@example.test', isActive: true },
+    }] })
+  }))
+  visit('/admin/employers')
+  return userEvent.setup()
+}
+
+const historyUrl = apiUrl + '/admin/employers/42/history'
+
+test('CO-09: history uses account ID, shows previous and updated values, and pages independently of verification', async () => {
+  const pages: string[] = []
+  server.use(http.get(historyUrl, ({ request }) => {
+    const query = new URL(request.url).searchParams
+    const page = Number(query.get('page'))
+    pages.push(query.toString())
+    return HttpResponse.json({ success: true, page, pageSize: 10, total: 11, items: [{
+      id: 12 - page, actorId: 42, createdAt: '2026-12-20T10:00:00Z',
+      changes: page === 1 ? [
+        { field: 'companyName', from: 'Old River', to: 'River Technologies' },
+        { field: 'contactName', redacted: true },
+      ] : [{ field: 'verificationStatus', from: 'REJECTED', to: 'PENDING' }],
+    }] })
+  }))
+  const user = visitEmployers()
+  const open = await screen.findByRole('button', { name: 'View History' })
+  expect(pages).toEqual([])
+  await user.click(open)
+  const history = within(screen.getByRole('region', { name: 'Company history for River Labs' }))
+  await history.findByText('Changed by account #42')
+  expect(history.getByText('Previous').parentElement).toHaveTextContent('Old River')
+  expect(history.getByText('Updated').parentElement).toHaveTextContent('River Technologies')
+  expect(history.getByText('Values withheld')).toBeInTheDocument()
+  expect(history.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  await user.click(history.getByRole('button', { name: 'Next page' }))
+  await history.findByText('Page 2 of 2')
+  expect(history.getByText('Verification status')).toBeInTheDocument()
+  expect(history.queryByText('Old River')).not.toBeInTheDocument()
+  expect(history.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await user.click(history.getByRole('button', { name: 'Previous page' }))
+  await history.findByText('Page 1 of 2')
+  expect(pages).toEqual(['page=1&pageSize=10', 'page=2&pageSize=10', 'page=1&pageSize=10'])
+  await user.click(screen.getByRole('button', { name: 'Hide History' }))
+  expect(screen.queryByText('Old River')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Approve' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Approve employer?')
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
+})
+
+test('CO-09: history loads on demand, handles error, retry and empty state for deactivated employers', async () => {
+  let fail = true
+  server.use(http.get(historyUrl, () => fail
+    ? HttpResponse.json({ success: false, message: 'private server details' }, { status: 500 })
+    : HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })))
+  const user = visitEmployers()
+  await user.click(await screen.findByRole('button', { name: 'DEACTIVATED' }))
+  await screen.findByText(/Reactivation requires/)
+  await user.click(screen.getByRole('button', { name: 'View History' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load company history.')
+  expect(screen.queryByText(/private server details/)).not.toBeInTheDocument()
+  fail = false
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  await screen.findByText('No changes recorded.')
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'PENDING' }))
+  await screen.findByRole('button', { name: 'View History' })
+  expect(screen.queryByText('No changes recorded.')).not.toBeInTheDocument()
+})
+
+test('CO-09: closing a loading panel discards its response', async () => {
+  let finish!: () => void
+  const waiting = new Promise<void>(resolve => { finish = resolve })
+  server.use(http.get(historyUrl, async () => {
+    await waiting
+    return HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })
+  }))
+  const user = visitEmployers()
+  await user.click(await screen.findByRole('button', { name: 'View History' }))
+  expect(screen.getByText('Loading company history…')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Hide History' }))
+  finish()
+  expect(screen.queryByRole('region', { name: /Company history/ })).not.toBeInTheDocument()
+})
+
 test('ADM-COMPAT-03: private drafts are not rendered and nullable fields are safe', async () => {
   const requestedStatuses: Array<string | null> = []
   server.use(
