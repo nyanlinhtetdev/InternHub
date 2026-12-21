@@ -6,6 +6,9 @@ import {
 } from "react-router-dom";
 
 import { Discovery, Details, Saved, Landing, HomeDashboard } from "./pages/Discovery";
+import ApplyPage from "./applications/ApplyPage";
+import MyApplicationsPage from "./applications/MyApplicationsPage";
+import ApplicationDetailPage from "./applications/ApplicationDetailPage";
 import { useAccountRoutes } from "./account/routes";
 
 function App() {
@@ -45,6 +48,9 @@ function App() {
         <Route path="/" element={isUser ? <HomeDashboard session={session} /> : session ? restricted : <Landing session={session} />} />
         <Route path="/internships" element={isUser ? <Discovery session={session} /> : restricted} />
         <Route path="/internships/:id" element={isUser ? <Details session={session} /> : restricted} />
+        <Route path="/internships/:id/apply" element={isUser ? <ApplyPage session={session} /> : restricted} />
+        <Route path="/applications" element={isUser ? <MyApplicationsPage session={session} /> : restricted} />
+        <Route path="/applications/:id" element={isUser ? <ApplicationDetailPage session={session} /> : restricted} />
         <Route path="/saved" element={isUser ? <Saved session={session} /> : restricted} />
 
         {routes}

@@ -1,0 +1,132 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { expect, test } from "vitest";
+import { apiUrl, server } from "../test/server";
+import App from "../App";
+
+const token = "test." + btoa(JSON.stringify({ userId: 7, sessionId: "apply-test" })) + ".sig";
+
+const listing = {
+  id: 12,
+  title: "Web Developer Intern",
+  companyName: "Acme Myanmar",
+  location: "Yangon",
+  workType: "REMOTE",
+  deadline: "2099-05-01T03:30:00.000Z",
+  status: "APPROVED",
+  available: true,
+};
+
+const profileResponse = {
+  success: true,
+  profile: {
+    name: "Aung Aung",
+    email: "aung@example.test",
+    studentProfile: { university: "UCSY", major: "CS", skills: ["React"] },
+  },
+};
+
+function setupUser(cvUploaded: boolean) {
+  server.use(
+    http.post(apiUrl + "/auth/restore", () =>
+      HttpResponse.json({
+        success: true,
+        token,
+        user: { id: 7, role: "USER", name: "Aung Aung", email: "aung@example.test" },
+      })
+    ),
+    http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item: listing })),
+    http.get(apiUrl + "/profile", () => HttpResponse.json(profileResponse)),
+    http.get(apiUrl + "/profile/cv/status", () =>
+      HttpResponse.json({ success: true, uploaded: cvUploaded })
+    ),
+    http.get(apiUrl + "/applications", () =>
+      HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })
+    )
+  );
+  window.history.replaceState(null, "", "/internships/12/apply");
+  render(<App />);
+  return userEvent.setup();
+}
+
+test("shows missing-CV prompt linking to profile CV editor and disables submit", async () => {
+  setupUser(false);
+  await screen.findByText(/upload your cv before applying/i);
+  expect(screen.getByRole("link", { name: /upload cv in profile/i })).toHaveAttribute(
+    "href",
+    "/edit-profile?section=cv"
+  );
+  expect(screen.getByRole("button", { name: /submit application/i })).toBeDisabled();
+});
+
+test("requires confirmation, sends optional cover note, and navigates to application detail", async () => {
+  let submittedBody: unknown = null;
+  const application = {
+    id: 55,
+    internshipId: 12,
+    status: "SUBMITTED",
+    coverNote: "Looking forward to joining.",
+    applicantName: "Aung Aung",
+    applicantEmail: "aung@example.test",
+    applicantPhone: null,
+    applicantUniversity: "UCSY",
+    applicantMajor: "CS",
+    applicantBio: null,
+    applicantSkills: ["React"],
+    applicantResumeUrl: null,
+    cvOriginalName: "CV.pdf",
+    decidedAt: null,
+    createdAt: "2026-12-21T08:00:00.000Z",
+    updatedAt: "2026-12-21T08:00:00.000Z",
+    internship: listing,
+  };
+  const user = setupUser(true);
+  server.use(
+    http.post(apiUrl + "/applications", async ({ request }) => {
+      submittedBody = await request.json();
+      return HttpResponse.json({ success: true, application }, { status: 201 });
+    }),
+    http.get(apiUrl + "/applications/55", () =>
+      HttpResponse.json({ success: true, application })
+    )
+  );
+
+  await screen.findByText(/submitted cv snapshot/i);
+  const submitButton = screen.getByRole("button", { name: /submit application/i });
+  expect(submitButton).toBeDisabled();
+
+  await user.type(screen.getByLabelText(/cover note/i), "Looking forward to joining.");
+  await user.click(screen.getByRole("checkbox"));
+  expect(submitButton).toBeEnabled();
+  await user.click(submitButton);
+
+  await screen.findByText("Application submitted successfully.");
+  expect(submittedBody).toEqual({
+    internshipId: 12,
+    coverNote: "Looking forward to joining.",
+  });
+  expect(location.pathname).toBe("/applications/55");
+});
+
+test("handles 409 duplicate submission cleanly", async () => {
+  const user = setupUser(true);
+  server.use(
+    http.post(apiUrl + "/applications", () =>
+      HttpResponse.json(
+        { success: false, message: "You have already applied to this internship." },
+        { status: 409 }
+      )
+    )
+  );
+
+  await screen.findByText(/submitted cv snapshot/i);
+  await user.click(screen.getByRole("checkbox"));
+  await user.click(screen.getByRole("button", { name: /submit application/i }));
+
+  await screen.findByText(/application already submitted/i);
+  expect(screen.getByRole("link", { name: /view my applications/i })).toHaveAttribute(
+    "href",
+    "/applications"
+  );
+});

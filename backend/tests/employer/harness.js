@@ -26,8 +26,10 @@ async function createEmployer(t, verificationStatus = "PENDING") {
     companyWebsite: "https://example.test", registrationNumber: null,
   });
   t.after(async () => {
-    // Deleting a profile sets employerId to null, so remove its test listings first.
+    // Delete applications before internships (Application.internship uses onDelete: Restrict),
+    // and delete internships before user/profile (deleting a profile sets employerId to null).
     await prisma.$transaction([
+      prisma.application.deleteMany({ where: { internship: { employerId: user.employerProfile.id } } }),
       prisma.internship.deleteMany({ where: { employerId: user.employerProfile.id } }),
       prisma.user.delete({ where: { id: user.id } }),
     ]);
