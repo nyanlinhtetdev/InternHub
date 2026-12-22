@@ -41,6 +41,7 @@ model User {
   reports              Report[]            @relation("ReportReporter")
   resolvedReports      Report[]            @relation("ReportResolvedBy")
   moderationLogs       ModerationLog[]     @relation("ModerationLogAdmin")
+  curatedInternships   Internship[]        @relation("InternshipCurator")
 }
 
 model StudentProfile {
@@ -114,6 +115,10 @@ model Internship {
   description          String?
   requirements         String?
   sourceUrl            String?
+  // Both null on pre-migration rows. Null employerId alone never proves curation.
+  curatedById          Int?
+  applicationLinkOrContact String?
+  curatedBy            User? @relation("InternshipCurator", fields: [curatedById], references: [id], onDelete: Restrict)
   deadline             DateTime?
   status               InternshipStatus @default(PENDING)
   version              Int              @default(1)
@@ -185,6 +190,7 @@ enum ModerationActionType {
   APPROVE_INTERNSHIP
   REJECT_INTERNSHIP
   CLOSE_INTERNSHIP
+  REMOVE_INTERNSHIP
   CREATE_INTERNSHIP
   RESOLVE_REPORT
   DISMISS_REPORT
