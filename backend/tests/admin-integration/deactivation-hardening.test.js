@@ -3,6 +3,8 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { PDFDocument } = require("pdf-lib");
+const { resolveSnapshotPath } = require("../../src/services/cvSnapshot.service");
 const {
   app,
   request,
@@ -21,26 +23,39 @@ test("EMP-H1: deactivation/reactivation endpoints enforce auth, role, id, and re
   const student = await createUser(ctx);
   const employer = await createEmployer(ctx, "APPROVED", "Authz Co");
 
-  const cases = [
-    { name: "unauthenticated", req: () => request(app).patch(`/api/admin/employers/${employer.id}/deactivate`).send({ reason: "x" }), status: 401 },
-    { name: "student", req: () => authed.patch(`/api/admin/employers/${employer.id}/deactivate`, student.token).send({ reason: "x" }), status: 403 },
-    { name: "invalid id", req: () => authed.patch(`/api/admin/employers/abc/deactivate`, admin.token).send({ reason: "x" }), status: 400 },
-    { name: "missing employer", req: () => authed.patch(`/api/admin/employers/999999/reactivate`, admin.token).send({ reason: "x" }), status: 404 },
-    { name: "missing reason", req: () => authed.patch(`/api/admin/employers/${employer.id}/deactivate`, admin.token).send({}), status: 400 },
-    { name: "blank reason", req: () => authed.patch(`/api/admin/employers/${employer.id}/deactivate`, admin.token).send({ reason: "   " }), status: 400 },
-    { name: "bad reason type", req: () => authed.patch(`/api/admin/employers/${employer.id}/deactivate`, admin.token).send({ reason: 123 }), status: 400 },
-    { name: "long reason", req: () => authed.patch(`/api/admin/employers/${employer.id}/deactivate`, admin.token).send({ reason: "a".repeat(1001) }), status: 400 },
-  ];
-
-  for (const c of cases) {
-    const res = await c.req().expect(c.status);
-    assert.equal(res.body.success, false, c.name);
+  const paused = await createEmployer(ctx, "DEACTIVATED");
+  const unsupported = [await createEmployer(ctx, "PENDING"), await createEmployer(ctx, "REJECTED")];
+  const profiles = () => prisma.employerProfile.findMany({
+    where: { userId: { in: ctx.users } }, orderBy: { id: "asc" },
+  });
+  const before = await profiles();
+  for (const [action, target] of [["deactivate", employer], ["reactivate", paused]]) {
+    const endpoint = id => `/api/admin/employers/${id}/${action}`;
+    const url = endpoint(target.id);
+    const valid = { reason: "x" };
+    const failures = [
+      [request(app).patch(url), 401],
+      [authed.patch(url, student.token), 403],
+      [authed.patch(url, target.token), 403],
+      ...["abc", 0, -1, "1.1", 2147483648].map(id => [authed.patch(endpoint(id), admin.token), 400]),
+      ...[999999, student.id, admin.id].map(id => [authed.patch(endpoint(id), admin.token), 404]),
+      ...unsupported.map(row => [authed.patch(endpoint(row.id), admin.token), 409]),
+    ];
+    for (const [req, status] of failures) {
+      const { body } = await req.send(valid).expect(status);
+      assert.equal(body.success, false);
+      if (status === 409) assert.equal(body.code, action === "deactivate"
+        ? "DEACTIVATION_NOT_ALLOWED" : "REACTIVATION_NOT_ALLOWED");
+    }
+    for (const reason of [undefined, null, "", "   ", 123, [], {}, "a".repeat(1001)]) {
+      const { body } = await authed.patch(url, admin.token).send({ reason }).expect(400);
+      assert.equal(body.success, false);
+      assert.equal(body.code, "VALIDATION_ERROR");
+    }
   }
-
-  const after = await prisma.employerProfile.findUnique({ where: { userId: employer.id }, select: { verificationStatus: true } });
-  assert.equal(after.verificationStatus, "APPROVED");
-  const logs = await prisma.moderationLog.count({ where: { targetType: "EMPLOYER", targetId: employer.id } });
-  const audits = await prisma.companyAuditLog.count({ where: { employerId: employer.employerId } });
+  assert.deepEqual(await profiles(), before);
+  const logs = await prisma.moderationLog.count({ where: { adminId: { in: ctx.users } } });
+  const audits = await prisma.companyAuditLog.count({ where: { employerId: { in: before.map(p => p.id) } } });
   assert.equal(logs, 0);
   assert.equal(audits, 0);
 });
@@ -50,18 +65,18 @@ test("EMP-H2: deactivated employer is blocked from applicant HTTP access; owner 
   const admin = await createAdmin(ctx);
   const employer = await createEmployer(ctx, "APPROVED", "Access Co");
   const student = await createUser(ctx);
-  // create student profile + fake CV snapshot file
+  const originalUploads = process.env.UPLOAD_DIR;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ih-cv-"));
-  const key = `test-cv-${Date.now()}.pdf`;
-  const filePath = path.join(dir, key);
-  await fs.writeFile(filePath, Buffer.from("%PDF-1.4 test"));
-  t.after(async () => { await fs.rm(dir, { recursive: true, force: true }); });
-
-  await prisma.studentProfile.upsert({
-    where: { userId: student.id },
-    update: { phone: "1", university: "U", major: "CS", bio: "bio", skills: ["JS"], resumeUrl: key },
-    create: { userId: student.id, phone: "1", university: "U", major: "CS", bio: "bio", skills: ["JS"], resumeUrl: key },
+  process.env.UPLOAD_DIR = dir;
+  t.after(async () => {
+    if (originalUploads === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = originalUploads;
+    await fs.rm(dir, { recursive: true, force: true });
   });
+  const doc = await PDFDocument.create();
+  doc.addPage().drawText("Synthetic CV");
+  const pdf = Buffer.from(await doc.save());
+  await authed.put("/api/profile/cv", student.token).type("application/pdf").send(pdf).expect(200);
 
   const internship = await createInternship(ctx, {
     employerId: employer.employerId,
@@ -76,21 +91,21 @@ test("EMP-H2: deactivated employer is blocked from applicant HTTP access; owner 
     deadline: new Date(Date.now() + 86400000),
   });
 
-  // create application row directly (existing history) with cvStorageKey pointing to local temp path name pattern not used by resolver;
-  // instead test list/detail/status without relying on cv resolver path internals by checking 403 before/after on list/detail.
-  const appRow = await prisma.application.create({
-    data: {
-      userId: student.id,
-      internshipId: internship.id,
-      status: "SUBMITTED",
-      applicantName: "Student",
-      applicantEmail: student.email,
-      applicantSkills: ["JS"],
-      cvStorageKey: "missing-but-not-read.pdf",
-      cvOriginalName: "cv.pdf",
-    },
-    select: { id: true },
-  });
+  const submitted = await authed.post("/api/applications", student.token).send({ internshipId: internship.id }).expect(201);
+  const appRow = submitted.body.application;
+  const saved = () => prisma.application.findUniqueOrThrow({ where: { id: appRow.id } });
+  const original = await saved();
+  assert.equal(original.status, "SUBMITTED");
+  const detailUrl = `/api/employer/internships/${internship.id}/applicants/${appRow.id}`;
+  async function download(url, token) {
+    const res = await authed.get(url, token).buffer(true).parse((stream, done) => {
+      const chunks = [];
+      stream.on("data", chunk => chunks.push(chunk));
+      stream.on("end", () => done(null, Buffer.concat(chunks)));
+    }).expect(200).expect("Cache-Control", "no-store").expect("X-Content-Type-Options", "nosniff");
+    assert.deepEqual(res.body, pdf);
+  }
+  await download(detailUrl + "/cv", employer.token);
 
   await authed.patch(`/api/admin/employers/${employer.id}/deactivate`, admin.token).send({ reason: "pause" }).expect(200);
 
@@ -102,21 +117,30 @@ test("EMP-H2: deactivated employer is blocked from applicant HTTP access; owner 
   assert.equal(cvRes.body.success, false);
   const statusRes = await authed.patch(`/api/employer/internships/${internship.id}/applicants/${appRow.id}/status`, employer.token).send({ status: "SELECTED" }).expect(403);
   assert.equal(statusRes.body.success, false);
+  for (const res of [listRes, detailRes, cvRes, statusRes]) {
+    assert.deepEqual(res.body, { success: false, message: "Your company is not approved" });
+    assert.equal(res.headers["content-disposition"], undefined);
+  }
 
   // existing student history remains accessible to owner
   const myApps = await authed.get(`/api/applications`, student.token).expect(200);
   assert.equal(myApps.body.success, true);
   const mine = myApps.body.applications || myApps.body.items || []; assert.equal(mine.some((a) => a.id === appRow.id), true);
 
-  // DB row intact
-  const dbRow = await prisma.application.findUnique({ where: { id: appRow.id }, select: { status: true, cvStorageKey: true, cvOriginalName: true } });
-  assert.equal(dbRow.status, "SUBMITTED");
-  assert.equal(dbRow.cvStorageKey, "missing-but-not-read.pdf");
+  await authed.get(`/api/applications/${appRow.id}`, student.token).expect(200);
+  await download(`/api/applications/${appRow.id}/cv`, student.token);
+  assert.deepEqual(await saved(), original);
+  assert.deepEqual(await fs.readFile(resolveSnapshotPath(original.cvStorageKey)), pdf);
 
   await authed.patch(`/api/admin/employers/${employer.id}/reactivate`, admin.token).send({ reason: "resume" }).expect(200);
   const listAfter = await authed.get(`/api/employer/internships/${internship.id}/applicants`, employer.token).expect(200);
   assert.equal(listAfter.body.success, true);
   assert.equal(listAfter.body.items.length, 1);
+  const restored = await authed.get(detailUrl, employer.token).expect(200);
+  assert.equal(restored.body.application.id, appRow.id);
+  assert.equal("cvStorageKey" in restored.body.application, false);
+  await download(detailUrl + "/cv", employer.token);
+  assert.deepEqual(await saved(), original);
 });
 
 test("EMP-H3: deactivation/reactivation lifecycle preserves listings/history and gates visibility; moderation logs filter supports new actions", async (t) => {
@@ -129,6 +153,10 @@ test("EMP-H3: deactivation/reactivation lifecycle preserves listings/history and
   const closed = await createInternship(ctx, { employerId: employer.employerId, companyName: employer.companyName, status: "CLOSED", sourceUrl: null, title: "Closed Role", location: "Yangon", workType: "REMOTE", description: "d", requirements: "r", deadline: new Date(Date.now() + 86400000) });
   const pending = await createInternship(ctx, { employerId: employer.employerId, companyName: employer.companyName, status: "PENDING", sourceUrl: null, title: "Pending Role", location: "Yangon", workType: "REMOTE", description: "d", requirements: "r", deadline: new Date(Date.now() + 86400000) });
   const expired = await createInternship(ctx, { employerId: employer.employerId, companyName: employer.companyName, status: "APPROVED", sourceUrl: null, title: "Expired Role", location: "Yangon", workType: "REMOTE", description: "d", requirements: "r", deadline: new Date(Date.now() - 86400000) });
+  const hidden = [];
+  for (const status of ["REJECTED", "REMOVED", "DRAFT"]) {
+    hidden.push(await createInternship(ctx, { status, employerId: employer.employerId, sourceUrl: null }));
+  }
 
   const before = await authed.get(`/api/internships/${approved.id}`, student.token).expect(200);
   assert.equal(before.body.item.id, approved.id);
@@ -156,6 +184,10 @@ test("EMP-H3: deactivation/reactivation lifecycle preserves listings/history and
   await authed.get(`/api/internships/${pending.id}`, student.token).expect(404);
   const expiredAfter = await authed.get(`/api/internships/${expired.id}`, student.token).expect(200);
   assert.equal(expiredAfter.body.item.available, false);
+  for (const listing of hidden) {
+    await authed.get(`/api/internships/${listing.id}`, student.token).expect(404);
+    assert.deepEqual(await prisma.internship.findUnique({ where: { id: listing.id } }), listing);
+  }
 
   // moderation logs filter supports new action types and contain sanitized fields
   const logs = await authed.get(`/api/admin/moderation-logs?actionType=DEACTIVATE_EMPLOYER&targetType=EMPLOYER`, admin.token).expect(200);
@@ -163,4 +195,62 @@ test("EMP-H3: deactivation/reactivation lifecycle preserves listings/history and
   assert.ok(logs.body.items.some((l) => l.targetId === employer.id && l.actionType === "DEACTIVATE_EMPLOYER" && l.previousStatus === "APPROVED" && l.newStatus === "DEACTIVATED" && l.reason === "pause"));
   const reLogs = await authed.get(`/api/admin/moderation-logs?actionType=REACTIVATE_EMPLOYER&targetType=EMPLOYER`, admin.token).expect(200);
   assert.ok(reLogs.body.items.some((l) => l.targetId === employer.id && l.actionType === "REACTIVATE_EMPLOYER"));
+});
+
+test("EMP-H4: company history redacts unsafe fields and separates audit changes from moderation reasons", async t => {
+  const ctx = createContext(t);
+  const admin = await createAdmin(ctx);
+  const owner = await createEmployer(ctx, "APPROVED");
+  const url = `/api/admin/employers/${owner.id}`;
+  await prisma.companyAuditLog.create({ data: {
+    employerId: owner.employerId, actorId: owner.id, changes: {
+      companyName: { from: "Old Co", to: "New Co" },
+      companyWebsite: { from: "https://example.test", to: "https://example.test/?token=private" },
+      contactName: { from: "Old Name", to: "Private Name" },
+      registrationNumber: { from: null, to: "private" },
+      passwordHash: { from: "private", to: "private" },
+    },
+  } });
+  for (const action of ["deactivate", "reactivate"]) {
+    await authed.patch(`${url}/${action}`, admin.token).send({ reason: "  private moderator note  " }).expect(200);
+  }
+  await authed.get(url + "/history", owner.token).expect(403);
+  const { body } = await authed.get(url + "/history", admin.token).expect(200);
+  assert.equal(body.total, 3);
+  assert.deepEqual(body.items.map(row => row.actorId), [admin.id, admin.id, owner.id]);
+  assert.deepEqual(body.items.map(row => row.changes), [
+    [{ field: "verificationStatus", from: "DEACTIVATED", to: "APPROVED" }],
+    [{ field: "verificationStatus", from: "APPROVED", to: "DEACTIVATED" }],
+    [
+      { field: "companyName", from: "Old Co", to: "New Co" },
+      { field: "companyWebsite", redacted: true },
+      { field: "contactName", redacted: true },
+      { field: "registrationNumber", redacted: true },
+    ],
+  ]);
+  assert.doesNotMatch(JSON.stringify(body), /private|token=|passwordHash/i);
+  const logs = await prisma.moderationLog.findMany({ where: { adminId: admin.id } });
+  assert.deepEqual(logs.map(row => row.reason), ["private moderator note", "private moderator note"]);
+});
+
+test("EMP-H5: unsafe and fee-bearing curated posts fail validation; valid previews still cannot publish", async t => {
+  const ctx = createContext(t);
+  const admin = await createAdmin(ctx);
+  const payload = {
+    title: "Curated example", companyName: "Sample", location: "Yangon", workType: "REMOTE",
+    description: "Build apps", requirements: "JS", deadline: "2099-01-01T00:00:00Z",
+    sourceUrl: `https://example.test/${admin.id}`, applicationLinkOrContact: "jobs@example.test",
+    noExperienceRequired: true,
+  };
+  const send = changes => authed.post("/api/admin/internships", admin.token).send({ ...payload, ...changes });
+  for (const invalid of [
+    { sourceUrl: "javascript:alert(1)" }, { applicationLinkOrContact: "data:text/plain,test" },
+    { recruitmentFee: 1 }, { applicationFee: true },
+  ]) {
+    const result = await send(invalid).expect(400);
+    assert.equal(result.body.code, "VALIDATION_ERROR");
+  }
+  assert.equal((await send({}).expect(409)).body.code, "SCHEMA_BLOCKED");
+  assert.equal(await prisma.internship.count({ where: { sourceUrl: payload.sourceUrl } }), 0);
+  assert.equal(await prisma.moderationLog.count({ where: { adminId: admin.id } }), 0);
 });

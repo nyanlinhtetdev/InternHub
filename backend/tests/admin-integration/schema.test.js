@@ -1,6 +1,30 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { prisma } = require("./harness");
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
+
+test("DB-03: generated Prisma client cannot read a dotenv file through the test preload", () => {
+  // Run before the generated client is cached. Substitute a synthetic marker
+  // below the preload so even a regression cannot read the real file.
+  execFileSync(process.execPath, ["-e", `
+    const assert = require("node:assert/strict");
+    const fs = require("node:fs");
+    const original = fs.readFileSync;
+    let reads = 0;
+    fs.readFileSync = function (file, ...args) {
+      if (typeof file === "string" && file.endsWith(".env")) {
+        reads++;
+        return "P5_DOTENV_MARKER=unexpected";
+      }
+      return original.call(this, file, ...args);
+    };
+    require("./tests/test-env-preload.cjs");
+    require("./src/config/prisma");
+    assert.equal(reads, 0);
+    assert.equal(process.env.P5_DOTENV_MARKER, undefined);
+  `], { cwd: path.resolve(__dirname, "../.."), timeout: 10000 });
+});
 
 test("DB-01: promoted schema exposes all Person 4 and Person 5 objects", async () => {
   const [objects] = await prisma.$queryRaw`

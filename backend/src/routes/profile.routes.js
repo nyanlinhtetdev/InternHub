@@ -110,8 +110,8 @@ async function validateCV(req, res, next) {
   return next();
 }
 
-const cvDir = path.resolve(__dirname, "../../uploads/cv");
-const cvPath = req => path.join(cvDir, String(req.user.id) + ".pdf");
+const { getProfileCvDir, getProfileCvPath } = require("../services/cvSnapshot.service");
+const cvPath = req => getProfileCvPath(req.user.id);
 const userOnly = [protect, authorizeRoles("USER")];
 router.get("/cv/status", ...userOnly, async (req,res) => {
   try { await fs.access(cvPath(req)); res.json({success:true, uploaded:true}); }
@@ -120,6 +120,7 @@ router.get("/cv/status", ...userOnly, async (req,res) => {
 router.put("/cv", ...userOnly, readCV, validateCV, async (req,res) => {
   if (!Buffer.isBuffer(req.body) || req.body.length < 8 || req.body.subarray(0,5).toString() !== "%PDF-")
     return res.status(400).json({success:false,message:"Choose a valid PDF file"});
+  const cvDir = getProfileCvDir();
   const temp = path.join(cvDir, randomUUID()+".tmp");
   try {
     await fs.mkdir(cvDir,{recursive:true});
