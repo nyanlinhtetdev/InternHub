@@ -39,4 +39,6 @@ router.post(
   authController.restoreSession
 );
 
+router.use(require("./passwordRecovery.routes"));
+
 module.exports = router;

@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -47,8 +47,16 @@ export default function ResetPassword({
       return;
     }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (
+      Array.from(password).length < 8 ||
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[\p{P}\p{S}]/u.test(password)
+    ) {
+      setError(
+        "Use at least 8 characters with uppercase, lowercase, a number and a special character."
+      );
       return;
     }
 
@@ -80,9 +88,11 @@ export default function ResetPassword({
       setPassword("");
       setConfirm("");
       setSuccess(true);
-    } catch {
+    } catch (error) {
       setError(
-        "Unable to reset your password. Please request a new link."
+        error instanceof Error
+          ? error.message
+          : "Unable to reset your password. Please request a new link."
       );
     } finally {
       setLoading(false);

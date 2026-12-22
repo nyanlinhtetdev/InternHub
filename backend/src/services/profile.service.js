@@ -117,6 +117,10 @@ const changePassword = async (
       return false;
     }
 
+    await tx.passwordResetToken.deleteMany({
+      where: { userId },
+    });
+
     // Revoke all existing sessions for this account
     await tx.session.updateMany({
       where: {

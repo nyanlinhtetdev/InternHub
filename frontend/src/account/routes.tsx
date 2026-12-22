@@ -1,9 +1,11 @@
-﻿import AdminAccess from "./AdminAccess";
+import AdminAccess from "./AdminAccess";
 import { useCallback, useEffect, useState } from "react";
 import { Route, Navigate, Link } from "react-router-dom";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 
 import AccountForm from "./AccountForm";
+import ForgotPassword from "./ForgotPassword";
+import ResetPassword from "./ResetPassword";
 import Profile from "./Profile";
 import EmployerInternships from "./EmployerInternships";
 import EmployerLayout from "./EmployerLayout";
@@ -13,6 +15,7 @@ import EmployerStatus from "./EmployerStatus";
 import Layout from "./AccountLayout";
 
 import {
+  request,
   restoreSession,
   onSessionChange,
   logoutUser,
@@ -322,13 +325,38 @@ export function useAccountRoutes() {
             {/* Forgot Password */}
       <Route
         path="/forgot-password"
-        element={login}
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <ForgotPassword
+              sendResetLink={async (email) => {
+                await request("/auth/forgot-password", "POST", {
+                  email,
+                });
+              }}
+            />
+          )
+        }
       />
 
       {/* Reset Password */}
       <Route
         path="/reset-password"
-        element={login}
+        element={
+          session ? (
+            <Navigate replace to={accountHome} />
+          ) : (
+            <ResetPassword
+              resetPassword={async (token, password) => {
+                await request("/auth/reset-password", "POST", {
+                  token,
+                  password,
+                });
+              }}
+            />
+          )
+        }
       />
 
       {/* User Profile */}
