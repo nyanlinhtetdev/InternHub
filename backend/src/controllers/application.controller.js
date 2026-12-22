@@ -1,3 +1,4 @@
+const storage = require("../services/storage.service");
 const service = require("../services/application.service");
 
 function handle(operation, status = 200) {
@@ -28,16 +29,12 @@ function streamCv(operation) {
     res.set("Cache-Control", "no-store");
     res.set("X-Content-Type-Options", "nosniff");
     try {
-      const { filePath, filename } = await operation(req);
-      return res.download(filePath, filename, (error) => {
-        if (error && !res.headersSent) {
-          return res.status(error.code === "ENOENT" ? 404 : 500).json({
-            success: false,
-            message: "CV unavailable.",
-          });
-        }
-      });
+      const { pdf, filename } = await operation(req);
+      return res.attachment(filename).type("application/pdf").send(pdf);
     } catch (error) {
+      if (storage.isMissing(error)) {
+        return res.status(404).json({ success: false, message: "CV unavailable." });
+      }
       if (error instanceof service.ApplicationError) {
         return res.status(error.status).json({
           success: false,

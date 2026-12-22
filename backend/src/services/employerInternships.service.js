@@ -72,7 +72,10 @@ function present(row, owner, now = new Date()) {
     REJECTED: ["revise"],
     APPROVED: approved ? ["close"] : [],
   };
-  return { ...row, displayStatus, actions: actions[displayStatus] ?? [] };
+  const { _count, ...listing } = row;
+  const reviewable = approved && ["APPROVED", "CLOSED"].includes(row.status);
+  return { ...listing, ...(reviewable && _count && { applicantCount: _count.applications }),
+    displayStatus, actions: actions[displayStatus] ?? [] };
 }
 
 const newestFirst = [{ createdAt: "desc" }, { id: "desc" }];
@@ -95,7 +98,19 @@ async function dashboard(userId) {
       select: { id: true, title: true, status: true, version: true, deadline: true, createdAt: true },
     });
     const canSubmit = owner.verificationStatus === "APPROVED";
+    const applications = {};
+    if (canSubmit) {
+      const visible = { internship: { ...where, status: { in: ["APPROVED", "CLOSED"] } } };
+      applications.total = await db.application.count({ where: visible });
+      applications.awaiting = await db.application.count({ where: { ...visible, status: "SUBMITTED" } });
+      applications.recent = await db.application.findMany({
+        where: visible, orderBy: newestFirst, take: 5,
+        select: { id: true, applicantName: true, createdAt: true, status: true,
+          internship: { select: { id: true, title: true } } },
+      });
+    }
     return {
+      ...(canSubmit && { applications }),
       companyName: owner.companyName,
       verificationStatus: owner.verificationStatus,
       canCreateDraft: true,
@@ -131,6 +146,7 @@ async function list(userId, { title = "", status = "", page = "1" }) {
       where, orderBy: newestFirst,
       skip: (Number(page) - 1) * pageSize, take: pageSize,
       select: { id: true, title: true, location: true, workType: true, deadline: true,
+        _count: { select: { applications: true } },
         status: true, version: true, createdAt: true },
     }),
     prisma.internship.count({ where }),
@@ -149,7 +165,11 @@ async function owned(db, owner, id) {
 
 async function detail(userId, id) {
   const owner = await company(prisma, userId);
-  return { internship: present(await owned(prisma, owner, id), owner) };
+  const row = await owned(prisma, owner, id);
+  if (owner.verificationStatus === "APPROVED") {
+    row._count = { applications: await prisma.application.count({ where: { internshipId: row.id } }) };
+  }
+  return { internship: present(row, owner) };
 }
 
 function validateSubmission(listing) {

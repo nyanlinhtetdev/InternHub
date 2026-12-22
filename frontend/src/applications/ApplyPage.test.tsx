@@ -18,15 +18,6 @@ const listing = {
   available: true,
 };
 
-const profileResponse = {
-  success: true,
-  profile: {
-    name: "Aung Aung",
-    email: "aung@example.test",
-    studentProfile: { university: "UCSY", major: "CS", skills: ["React"] },
-  },
-};
-
 function setupUser(cvUploaded: boolean) {
   server.use(
     http.post(apiUrl + "/auth/restore", () =>
@@ -37,7 +28,6 @@ function setupUser(cvUploaded: boolean) {
       })
     ),
     http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item: listing })),
-    http.get(apiUrl + "/profile", () => HttpResponse.json(profileResponse)),
     http.get(apiUrl + "/profile/cv/status", () =>
       HttpResponse.json({ success: true, uploaded: cvUploaded })
     ),
@@ -92,7 +82,8 @@ test("requires confirmation, sends optional cover note, and navigates to applica
     )
   );
 
-  await screen.findByText(/submitted cv snapshot/i);
+  await screen.findByLabelText(/cover note/i);
+  expect(screen.queryByText(/submitted cv snapshot|profile snapshot/i)).not.toBeInTheDocument();
   const submitButton = screen.getByRole("button", { name: /submit application/i });
   expect(submitButton).toBeDisabled();
 
@@ -102,6 +93,7 @@ test("requires confirmation, sends optional cover note, and navigates to applica
   await user.click(submitButton);
 
   await screen.findByText("Application submitted successfully.");
+  await screen.findByRole("heading", { name: /submitted cv snapshot/i });
   expect(submittedBody).toEqual({
     internshipId: 12,
     coverNote: "Looking forward to joining.",
@@ -120,7 +112,7 @@ test("handles 409 duplicate submission cleanly", async () => {
     )
   );
 
-  await screen.findByText(/submitted cv snapshot/i);
+  await screen.findByLabelText(/cover note/i);
   await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByRole("button", { name: /submit application/i }));
 

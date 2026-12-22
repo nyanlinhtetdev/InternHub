@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
+const fake = require("../fakeR2");
+require("../../src/config/r2").send = fake.send;
 const { randomUUID } = require("node:crypto");
 const { PDFDocument, StandardFonts } = require("pdf-lib");
 
@@ -8,8 +9,6 @@ const { PDFDocument, StandardFonts } = require("pdf-lib");
 const { app, request, prisma, createEmployer } = require("../employer/harness");
 const { registerUser } = require("../../src/services/auth.service");
 const {
-  getProfileCvPath,
-  getApplicationsCvDir,
   removeCvSnapshot,
 } = require("../../src/services/cvSnapshot.service");
 
@@ -40,7 +39,6 @@ async function createStudent(t, profileData = {}) {
         ...(profileData.major !== undefined && { major: profileData.major }),
         ...(profileData.bio !== undefined && { bio: profileData.bio }),
         ...(profileData.skills !== undefined && { skills: profileData.skills }),
-        ...(profileData.resumeUrl !== undefined && { resumeUrl: profileData.resumeUrl }),
       },
     });
   }
@@ -54,7 +52,6 @@ async function createStudent(t, profileData = {}) {
       await removeCvSnapshot(row.cvStorageKey);
     }
     await prisma.application.deleteMany({ where: { userId: user.id } });
-    await fs.unlink(getProfileCvPath(user.id)).catch(() => {});
     await prisma.user.delete({ where: { id: user.id } }).catch(() => {});
   });
 
@@ -104,17 +101,12 @@ async function createInternship(t, employerId, overrides = {}) {
 }
 
 async function listSnapshotFiles() {
-  try {
-    return await fs.readdir(getApplicationsCvDir());
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
+  return [...fake.objects.keys()].filter(key => key.startsWith("applications/"));
 }
 
-test("submission requires an uploaded profile CV (resumeUrl alone is rejected with 400)", async (t) => {
+test("submission requires an uploaded profile CV", async (t) => {
   const employer = await createEmployer(t, "APPROVED");
-  const student = await createStudent(t, { resumeUrl: "https://example.test/cv.pdf" });
+  const student = await createStudent(t);
   const internship = await createInternship(t, employer.employerId);
 
   const res = await request(app)
@@ -207,6 +199,11 @@ test("CV snapshot is independent of later profile CV updates/deletions and sends
   const pdfV2 = await makePdf("Version 2 Updated CV");
   await uploadProfileCv(student.token, pdfV1);
 
+  const current = await prisma.studentProfile.findUnique({ where: { userId: student.userId } });
+  assert.ok(current.cvStorageKey.startsWith("cvs/" + student.userId + "/"));
+  const profileResponse = await request(app).get("/api/profile")
+    .auth(student.token, { type: "bearer" }).expect(200);
+  assert.equal("cvStorageKey" in profileResponse.body.profile.studentProfile, false);
   const createRes = await request(app)
     .post("/api/applications")
     .auth(student.token, { type: "bearer" })
@@ -218,6 +215,17 @@ test("CV snapshot is independent of later profile CV updates/deletions and sends
   assert.equal(createRes.body.application.applicantPhone, null);
   assert.equal(createRes.body.application.coverNote, "Excited to apply");
   assert.equal("cvStorageKey" in createRes.body.application, false);
+
+  const stored = await prisma.application.findUnique({ where: { id: appId } });
+  assert.match(stored.cvStorageKey, /^applications\/[a-f0-9-]{36}\.pdf$/);
+  const dashboard = await request(app).get("/api/employer/dashboard")
+    .auth(employer.token, { type: "bearer" }).expect(200);
+  assert.equal(dashboard.body.applications.total, 1);
+  assert.equal(dashboard.body.applications.awaiting, 1);
+  assert.equal(dashboard.body.applications.recent[0].id, appId);
+  const listings = await request(app).get("/api/employer/internships")
+    .auth(employer.token, { type: "bearer" }).expect(200);
+  assert.equal(listings.body.items.find(row => row.id === internship.id).applicantCount, 1);
 
   // Replace then delete profile CV
   await uploadProfileCv(student.token, pdfV2);
@@ -237,6 +245,7 @@ test("CV snapshot is independent of later profile CV updates/deletions and sends
     .expect("X-Content-Type-Options", "nosniff");
   assert.deepEqual(studentDownload.body, pdfV1);
 
+  await prisma.internship.update({ where: { id: internship.id }, data: { status: "CLOSED" } });
   const employerDownload = await request(app)
     .get(`/api/employer/internships/${internship.id}/applicants/${appId}/cv`)
     .auth(employer.token, { type: "bearer" })
@@ -250,6 +259,13 @@ test("CV snapshot is independent of later profile CV updates/deletions and sends
     .expect("Cache-Control", "no-store")
     .expect("X-Content-Type-Options", "nosniff");
   assert.deepEqual(employerDownload.body, pdfV1);
+  await request(app)
+    .patch(`/api/employer/internships/${internship.id}/applicants/${appId}/status`)
+    .auth(employer.token, { type: "bearer" }).send({ status: "SELECTED" }).expect(200);
+  const reviewed = await request(app).get("/api/employer/dashboard")
+    .auth(employer.token, { type: "bearer" }).expect(200);
+  assert.equal(reviewed.body.applications.awaiting, 0);
+  assert.equal(reviewed.body.applications.total, 1);
 });
 
 test("authorization isolates students and employers, includes university/skills, and enforces final status transitions", async (t) => {

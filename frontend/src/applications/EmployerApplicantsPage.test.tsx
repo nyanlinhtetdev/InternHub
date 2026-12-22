@@ -1,3 +1,4 @@
+import { checkCvPreview } from "../test/preview";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -76,6 +77,10 @@ test("supports search/status filtering, renders university & skills, and require
         pageSize: 10,
       });
     }),
+    http.get(apiUrl + "/employer/internships/12/applicants/101/cv", ({ request }) => {
+      expect(request.headers.get("Authorization")).toBe("Bearer " + token);
+      return new HttpResponse("%PDF-1.4", { headers: { "Content-Type": "application/pdf" } });
+    }),
     http.get(apiUrl + "/employer/internships/12/applicants/101", () =>
       HttpResponse.json({ success: true, internship, application: submittedApp })
     ),
@@ -116,6 +121,7 @@ test("supports search/status filtering, renders university & skills, and require
   // SUBMITTED applicant shows Select/Reject with final-decision confirmation
   await user.click(screen.getByRole("button", { name: /aung aung/i }));
   await screen.findByRole("button", { name: /select applicant/i });
+  await checkCvPreview(user, "Submitted CV");
   await user.click(screen.getByRole("button", { name: /select applicant/i }));
   await screen.findByText(/this decision is final/i);
   await user.click(screen.getByRole("button", { name: /confirm selected/i }));

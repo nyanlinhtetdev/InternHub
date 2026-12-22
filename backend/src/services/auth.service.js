@@ -56,7 +56,7 @@ const registerUser = async ({
       email: true,
       role: true,
       createdAt: true,
-      studentProfile: true,
+      studentProfile: { omit: { cvStorageKey: true } },
       employerProfile: true,
     },
   });

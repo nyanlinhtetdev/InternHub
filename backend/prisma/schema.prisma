@@ -48,7 +48,7 @@ model StudentProfile {
   major        String?
   bio          String?
   skills       String[] @default([])
-  resumeUrl    String?
+  cvStorageKey String?
   profileImage String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -191,7 +191,7 @@ model Application {
   applicantSkills     String[]          @default([])
   applicantResumeUrl  String?
 
-  // Immutable CV snapshot stored outside public web roots under backend/uploads/applications/
+  // Private R2 snapshot key. Legacy rows use a local UUID filename.
   cvStorageKey        String            @unique
   cvOriginalName      String            @default("CV.pdf")
 

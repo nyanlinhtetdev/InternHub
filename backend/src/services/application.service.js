@@ -2,7 +2,7 @@ const prisma = require("../config/prisma");
 const {
   createCvSnapshot,
   removeCvSnapshot,
-  resolveSnapshotPath,
+  readCvSnapshot,
   sanitizeDownloadName,
 } = require("./cvSnapshot.service");
 
@@ -81,7 +81,7 @@ function buildApplicantSnapshot(user) {
     applicantMajor: normalizeOptionalText(profile?.major),
     applicantBio: normalizeOptionalText(profile?.bio),
     applicantSkills: skills,
-    applicantResumeUrl: normalizeOptionalText(profile?.resumeUrl),
+    applicantResumeUrl: null,
   };
 }
 
@@ -208,7 +208,7 @@ const applicantUserSelect = {
       major: true,
       bio: true,
       skills: true,
-      resumeUrl: true,
+      cvStorageKey: true,
     },
   },
 };
@@ -253,7 +253,7 @@ async function submitApplication(userId, body) {
     coverNote = trimmed || null;
   }
 
-  // Fast pre-checks before copying the CV snapshot to disk.
+  // Fast pre-checks before copying the CV snapshot to R2.
   const precheckInternship = await prisma.internship.findUnique({
     where: { id: internshipId },
     select: internshipEligibilitySelect,
@@ -279,16 +279,8 @@ async function submitApplication(userId, body) {
     throw new ApplicationError(404, "Applicant account not found.");
   }
 
-  let snapshot;
-  try {
-    snapshot = await createCvSnapshot(userId);
-  } catch (error) {
-    if (error.code === "INVALID_CV_PDF") {
-      throw new ApplicationError(400, error.message);
-    }
-    throw error;
-  }
-
+  const source = applicant.studentProfile?.cvStorageKey;
+  const snapshot = await createCvSnapshot(userId, source);
   if (!snapshot) {
     throw new ApplicationError(400, "Please upload a PDF CV in your profile before applying.");
   }
@@ -308,6 +300,7 @@ async function submitApplication(userId, body) {
         throw new ApplicationError(eligibility.status, eligibility.message);
       }
 
+      await tx.$queryRaw`SELECT id FROM "StudentProfile" WHERE "userId" = ${userId} FOR SHARE`;
       const freshApplicant = await tx.user.findUnique({
         where: { id: userId },
         select: applicantUserSelect,
@@ -316,6 +309,9 @@ async function submitApplication(userId, body) {
         throw new ApplicationError(404, "Applicant account not found.");
       }
 
+      if (freshApplicant.studentProfile?.cvStorageKey !== source) {
+        throw new ApplicationError(409, "Your CV changed. Review it and try again.");
+      }
       return tx.application.create({
         data: {
           userId,
@@ -403,12 +399,12 @@ async function getUserApplicationCv(userId, rawApplicationId) {
     throw new ApplicationError(404, "CV unavailable.");
   }
 
-  const filePath = resolveSnapshotPath(row.cvStorageKey);
-  if (!filePath) {
+  const pdf = await readCvSnapshot(row.cvStorageKey);
+  if (!pdf) {
     throw new ApplicationError(404, "CV unavailable.");
   }
 
-  return { filePath, filename: sanitizeDownloadName(row.cvOriginalName) };
+  return { pdf, filename: sanitizeDownloadName(row.cvOriginalName) };
 }
 
 async function findOwnedInternship(db, employerId, internshipId) {
@@ -445,7 +441,7 @@ async function listInternshipApplicants(employerId, rawInternshipId, query = {})
     }),
   };
 
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total, unfilteredTotal] = await prisma.$transaction([
     prisma.application.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -465,11 +461,13 @@ async function listInternshipApplicants(employerId, rawInternshipId, query = {})
       },
     }),
     prisma.application.count({ where }),
+    ...(status || trimmedSearch ? [prisma.application.count({ where: { internshipId } })] : []),
   ]);
 
   return {
     internship: presentInternshipSummary(internship),
     items: rows,
+    applicantCount: unfilteredTotal ?? total,
     total,
     page,
     pageSize: PAGE_SIZE,
@@ -589,12 +587,12 @@ async function getInternshipApplicantCv(employerId, rawInternshipId, rawApplicat
     throw new ApplicationError(404, "CV unavailable.");
   }
 
-  const filePath = resolveSnapshotPath(row.cvStorageKey);
-  if (!filePath) {
+  const pdf = await readCvSnapshot(row.cvStorageKey);
+  if (!pdf) {
     throw new ApplicationError(404, "CV unavailable.");
   }
 
-  return { filePath, filename: sanitizeDownloadName(row.cvOriginalName) };
+  return { pdf, filename: sanitizeDownloadName(row.cvOriginalName) };
 }
 
 module.exports = {

@@ -1,8 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
 // Stub generated Prisma client so pure unit tests run without node_modules or a live DB.
@@ -29,8 +26,7 @@ const {
 } = require("../../src/services/application.service");
 
 const {
-  getProfileCvPath,
-  getApplicationsCvDir,
+  readCvSnapshot,
   resolveSnapshotPath,
   sanitizeDownloadName,
   createCvSnapshot,
@@ -178,68 +174,25 @@ test("validators handle IDs, pages, status filters, and text normalization", () 
   assert.equal(normalizeOptionalText(null), null);
 });
 
-test("cvSnapshot service handles UPLOAD_DIR, atomic snapshots, independence, cleanup, and path traversal", async () => {
-  const originalUploadDir = process.env.UPLOAD_DIR;
-  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "internhub-cv-test-"));
-  process.env.UPLOAD_DIR = tempRoot;
-
-  try {
-    // Missing profile CV returns null
-    assert.equal(await createCvSnapshot(99), null);
-
-    // Seed profile CV
-    const profileCvPath = getProfileCvPath(99);
-    await fs.mkdir(path.dirname(profileCvPath), { recursive: true });
-    const originalContent = Buffer.from("%PDF-1.4\nOriginal CV content\n%%EOF\n");
-    await fs.writeFile(profileCvPath, originalContent);
-
-    // Create independent snapshot
-    const snapshot = await createCvSnapshot(99);
-    assert.ok(snapshot);
-    assert.match(snapshot.cvStorageKey, /^[0-9a-f-]{36}\.pdf$/i);
-    assert.equal(snapshot.cvOriginalName, "CV.pdf");
-
-    const snapshotPath = resolveSnapshotPath(snapshot.cvStorageKey);
-    assert.ok(snapshotPath);
-    assert.ok(snapshotPath.startsWith(path.resolve(getApplicationsCvDir()) + path.sep));
-    assert.deepEqual(await fs.readFile(snapshotPath), originalContent);
-
-    // Updating and deleting profile CV does not affect existing snapshot
-    await fs.writeFile(profileCvPath, Buffer.from("%PDF-1.4\nUpdated CV content\n%%EOF\n"));
-    assert.deepEqual(await fs.readFile(snapshotPath), originalContent);
-    await fs.unlink(profileCvPath);
-    assert.deepEqual(await fs.readFile(snapshotPath), originalContent);
-
-    // Cleanup removes snapshot and ignores repeat calls
-    await removeCvSnapshot(snapshot.cvStorageKey);
-    await assert.rejects(() => fs.access(snapshotPath));
-    await removeCvSnapshot(snapshot.cvStorageKey);
-
-    // Invalid PDF rejected cleanly
-    await fs.writeFile(profileCvPath, Buffer.from("not a pdf file"));
-    await assert.rejects(
-      () => createCvSnapshot(99),
-      (error) => error.code === "INVALID_CV_PDF"
-    );
-
-    // Path traversal & non-UUID keys rejected
-    const sampleUuid = `${randomUUID()}.pdf`;
-    assert.ok(resolveSnapshotPath(sampleUuid));
-    assert.equal(resolveSnapshotPath(`../cv/${sampleUuid}`), null);
-    assert.equal(resolveSnapshotPath(`..\\cv\\${sampleUuid}`), null);
-    assert.equal(resolveSnapshotPath(path.join(tempRoot, "cv", "99.pdf")), null);
-    assert.equal(resolveSnapshotPath("99.pdf"), null);
-    assert.equal(resolveSnapshotPath("cv/99.pdf"), null);
-    assert.equal(resolveSnapshotPath("../secret.txt"), null);
-    assert.equal(resolveSnapshotPath(""), null);
-
-    // Filename sanitization
-    assert.equal(sanitizeDownloadName("CV.pdf"), "CV.pdf");
-    assert.equal(sanitizeDownloadName("../../evil\r\n.pdf"), "evil__.pdf");
-    assert.equal(sanitizeDownloadName("resume"), "resume.pdf");
-  } finally {
-    if (originalUploadDir === undefined) delete process.env.UPLOAD_DIR;
-    else process.env.UPLOAD_DIR = originalUploadDir;
-    await fs.rm(tempRoot, { recursive: true, force: true });
-  }
+test("R2 snapshots preserve content, restrict keys and support cleanup", async () => {
+  const fake = require("../fakeR2");
+  require("../../src/config/r2").send = fake.send;
+  const source = "cvs/99/" + randomUUID() + ".pdf";
+  assert.equal(await createCvSnapshot(99, null), null);
+  assert.equal(await createCvSnapshot(99, source), null);
+  await assert.rejects(createCvSnapshot(1, source));
+  const content = Buffer.from("%PDF-1.4\nOriginal CV content\n%%EOF");
+  fake.objects.set(source, content);
+  const snapshot = await createCvSnapshot(99, source);
+  assert.match(snapshot.cvStorageKey, /^applications\/[0-9a-f-]{36}\.pdf$/);
+  assert.equal(snapshot.cvOriginalName, "CV.pdf");
+  fake.objects.delete(source);
+  assert.deepEqual(await readCvSnapshot(snapshot.cvStorageKey), content);
+  await removeCvSnapshot(snapshot.cvStorageKey);
+  assert.equal(fake.objects.size, 0);
+  assert.equal(await readCvSnapshot("applications/../" + source), null);
+  assert.equal(await readCvSnapshot(source), null);
+  assert.ok(resolveSnapshotPath(randomUUID() + ".pdf"));
+  assert.equal(resolveSnapshotPath("../cv/99.pdf"), null);
+  assert.equal(sanitizeDownloadName("../../evil\r\n.pdf"), "evil__.pdf");
 });

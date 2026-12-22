@@ -143,6 +143,12 @@ function Listings({ data }: { data: Page }) {
                 className="block cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700">
                 <Summary row={row} />
               </Link>
+              {row.applicantCount !== undefined && (
+                <Link className="link mt-2 inline-flex gap-2 px-3 text-sm" to={base + "/" + row.id + "/applicants"}
+                  aria-label={`Manage applicants for ${row.title}`}>
+                  Manage Applicants <span className="rounded-full bg-blue-50 px-2 tabular-nums">{row.applicantCount}</span>
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -212,10 +218,10 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
       {row.requirements && <section><h3 className="font-semibold">Requirements</h3>
         <p className="mt-2 whitespace-pre-line wrap-anywhere text-slate-700">{row.requirements}</p></section>}
       <Actions row={row} token={token} reload={reload} />
-      {["APPROVED", "EXPIRED", "CLOSED"].includes(row.displayStatus) && (
+      {row.applicantCount !== undefined && (
         <div className="border-t border-slate-100 pt-4">
           <Link className="primary w-fit" to={base + "/" + row.id + "/applicants"}>
-            Manage Applicants
+            Manage Applicants ({row.applicantCount})
           </Link>
         </div>
       )}

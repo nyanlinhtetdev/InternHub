@@ -191,6 +191,9 @@ test('DASH-01/02/03: verified dashboard renders five counts and recent detail li
   }))
   server.use(http.get(dashboard, () => HttpResponse.json({
     ...summary, counts, recent, canSubmit: true, verificationStatus: 'APPROVED',
+    applications: { total: 2, awaiting: 1, recent: [
+      { id: 15, applicantName: 'Jo Tan', internship: { id: 30, title: 'Role 0' }, createdAt: recent[0].createdAt },
+    ] },
   })))
   visit('/employer/dashboard')
   await screen.findByText('Verified')
@@ -204,7 +207,8 @@ test('DASH-01/02/03: verified dashboard renders five counts and recent detail li
   expect(link('Role 0')).toHaveTextContent('Expired')
   expect(screen.getAllByText('Expired')).toHaveLength(2)
   expect(link('View all')).toHaveAttribute('href', '/employer/internships')
-  expect(screen.queryByText(/applicants|applications/i)).not.toBeInTheDocument()
+  expect(screen.getByText('1 awaiting review')).toBeVisible()
+  expect(screen.getByText('Jo Tan').closest('a')).toHaveAttribute('href', '/employer/internships/30/applicants?application=15')
 })
 
 test('DASH-03 UI-01: dashboard loading, failure, retry and empty state', async () => {

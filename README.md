@@ -13,7 +13,7 @@ The shared foundation includes registration, login, JWT authentication, role che
 | Area | Current scope |
 | --- | --- |
 | Accounts | Public signup for USER and EMPLOYER. ADMIN accounts are provisioned separately. |
-| Profiles | Users can edit personal details, optional education, skills and links. The baseline supports CV and photo URLs. Direct file uploads are a separate update. |
+| Profiles | Users can edit personal details, optional education, skills and links. Students upload a PDF CV and can set a profile image URL. |
 | Employer verification | New employers start as PENDING. They may sign in. The posting API must enforce APPROVED status. |
 | Other MVP work | Discovery, bookmarking, applications, employer tools and moderation are separate team modules. Confirm their status with the owners below. |
 
@@ -134,7 +134,7 @@ Default base URL is `http://localhost:5000/api`. Send JSON bodies. Protected rou
 
 - Registration accepts `name`, `email`, `password` and `role`. EMPLOYER also requires `companyName`, `companyAddress`, `companyWebsite` and `registrationNumber`. Public registration rejects ADMIN.
 - Login accepts `email` and `password`. The server determines the account role.
-- Profile updates accept `name`, `phone`, `university`, `major`, `bio`, `skills` (a string array), `resumeUrl` and `profileImage`.
+- Profile updates accept `name`, `phone`, `university`, `major`, `bio`, `skills` (a string array) and `profileImage`.
 - Password changes require `currentPassword`, `newPassword` and `confirmPassword`.
 - Missing or expired authentication returns 401. A disallowed role returns 403. Duplicate registration returns 409.
 
@@ -192,4 +192,10 @@ USER-authenticated GET /api/internships accepts title, location, workType (REMOT
 P4 must coordinate the initial Internship model and migration before merging its own listing management. P3 must implement application submission and enforce active eligibility server-side; curated roles can link directly to their original source. P5 must implement POST /api/reports accepting { internshipId, reason } and authenticated authorization. The frontend report form calls this proposed contract; success requires P5 to be integrated. These modules are not implemented by Person 2.
 
 
-CV uploads: authenticated USER accounts can upload one PDF (up to 5 MB) from their device. Files are stored under backend/uploads/cv, excluded from Git, and downloaded through an owner-only API. Deployments need persistent private storage; local uploads do not sync through Git.
+### Private CV storage
+
+Configure the backend R2 variables from `backend/.env.example` for a private bucket with object read and write access. Keep public access disabled. Express serves authorized PDFs, so browser access to R2 and bucket CORS are unnecessary. Run `node scripts/test-r2.js` from `backend` to check uploads, copying, replacement and cleanup with synthetic PDFs.
+
+Before updating an existing installation, export any external profile links that must be retained. The profile key migration removes `StudentProfile.resumeUrl`. From `backend`, run `npx prisma migrate deploy` and `npx prisma generate`. Old local profile PDFs need a fresh upload. Existing application snapshots with UUID filenames remain readable in the original private uploads directory.
+
+A profile upload accepts a PDF up to 5 MB and sets `StudentProfile.cvStorageKey` to `cvs/<userId>/<uuid>.pdf`. Each application gets a separate copy under `applications/<uuid>.pdf`. Replacing or deleting the profile CV leaves those copies intact. Approved employers can preview or download the submitted PDF from My Internships through Manage Applicants. Keep the application copies for as long as the submissions must remain accessible.

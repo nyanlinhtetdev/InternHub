@@ -20,6 +20,8 @@ before(async () => {
     "routes/profile.routes",
     "controllers/profile.controller",
     "services/profile.service",
+    "services/storage.service",
+    "services/profileCv.service",
     "middleware/role.middleware"
   ];
 
@@ -39,6 +41,13 @@ before(async () => {
   fs.writeFileSync(
     path.join(root, "src/config/prisma.js"),
     `
+    const profiles = new Map();
+    exports.$transaction = callback => callback(exports);
+    exports.$queryRaw = async () => [];
+    exports.studentProfile = {
+      findUnique: async ({where}) => profiles.get(where.userId),
+      upsert: async ({where,create}) => profiles.set(where.userId, create),
+    };
     exports.user = {
       findUnique: async ({where}) => ({
         id: where.id,
@@ -64,6 +73,7 @@ before(async () => {
     `
   );
 
+  fs.copyFileSync(path.join(__dirname, "fakeR2.js"), path.join(root, "src/config/r2.js"));
   const app = express();
 
   app.use(express.json());

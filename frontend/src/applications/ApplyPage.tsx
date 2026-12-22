@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CalendarDays,
   ChevronLeft,
-  FileText,
   MapPin,
   Upload,
 } from "lucide-react";
@@ -34,21 +33,6 @@ type InternshipItem = {
   available: boolean;
 };
 
-type ProfilePayload = {
-  profile: {
-    name: string;
-    email: string;
-    studentProfile?: {
-      phone?: string | null;
-      university?: string | null;
-      major?: string | null;
-      bio?: string | null;
-      skills?: string[];
-      resumeUrl?: string | null;
-    } | null;
-  };
-};
-
 const panel = "rounded-2xl border border-slate-200 bg-white";
 const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
@@ -61,7 +45,6 @@ export default function ApplyPage({ session }: { session: Session }) {
   const numericId = id && /^[1-9]\d*$/.test(id) ? Number(id) : 0;
 
   const [item, setItem] = useState<InternshipItem | null>(null);
-  const [profile, setProfile] = useState<ProfilePayload["profile"] | null>(null);
   const [cvUploaded, setCvUploaded] = useState<boolean | null>(null);
   const [existing, setExisting] = useState<{ id: number; status: ApplicationStatus } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,15 +75,13 @@ export default function ApplyPage({ session }: { session: Session }) {
       setLoading(true);
       setLoadError("");
       try {
-        const [listingRes, profileRes, cvRes, existingMatch] = await Promise.all([
+        const [listingRes, cvRes, existingMatch] = await Promise.all([
           request<{ item: InternshipItem }>(`/internships/${numericId}`, "GET", undefined, session.token),
-          request<ProfilePayload>("/profile", "GET", undefined, session.token),
           request<{ uploaded: boolean }>("/profile/cv/status", "GET", undefined, session.token),
           findMyApplicationForInternship(session.token, numericId).catch(() => null),
         ]);
         if (!live) return;
         setItem(listingRes.item);
-        setProfile(profileRes.profile);
         setCvUploaded(Boolean(cvRes.uploaded));
         setExisting(existingMatch);
       } catch (err) {
@@ -162,7 +143,6 @@ export default function ApplyPage({ session }: { session: Session }) {
   }
 
   const externalUrl = safeHttpUrl(item?.sourceUrl);
-  const studentProfile = profile?.studentProfile ?? null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -285,8 +265,7 @@ export default function ApplyPage({ session }: { session: Session }) {
                       <div className="space-y-3">
                         <h2 className="font-bold">Upload your CV before applying</h2>
                         <p className="text-sm leading-6">
-                          An uploaded PDF CV in your profile is required to apply. External
-                          CV links alone do not satisfy this requirement.
+                          Upload a PDF to your profile to apply for this internship.
                         </p>
                         <Link
                           to="/edit-profile?section=cv"
@@ -297,106 +276,6 @@ export default function ApplyPage({ session }: { session: Session }) {
                         </Link>
                       </div>
                     </div>
-                  </section>
-                )}
-
-                {cvUploaded === true && (
-                  <section className={panel + " p-5 md:p-6"}>
-                    <div className="flex items-start gap-3">
-                      <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
-                        <FileText size={20} aria-hidden="true" />
-                      </div>
-                      <div>
-                        <h2 className="font-bold text-slate-900">Submitted CV snapshot</h2>
-                        <p className="mt-1 text-sm leading-6 text-slate-600">
-                          Your current uploaded PDF CV will be copied and saved as an
-                          independent snapshot for this application. Future changes to your
-                          profile CV will not alter this submission.
-                        </p>
-                        <Link
-                          to="/edit-profile?section=cv"
-                          className="mt-2 inline-block text-sm font-semibold text-blue-700 hover:underline"
-                        >
-                          Manage CV in profile
-                        </Link>
-                      </div>
-                    </div>
-                  </section>
-                )}
-
-                {profile && (
-                  <section className={panel + " p-5 md:p-6"}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-lg font-bold">Profile snapshot</h2>
-                      <Link
-                        to="/edit-profile"
-                        className="text-sm font-semibold text-blue-700 hover:underline"
-                      >
-                        Edit profile
-                      </Link>
-                    </div>
-                    <p className="mt-1 text-sm text-slate-500">
-                      The employer will see this snapshot of your current profile.
-                    </p>
-                    <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                      <div>
-                        <dt className="text-slate-500">Full name</dt>
-                        <dd className="font-medium text-slate-900">{profile.name}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Email</dt>
-                        <dd className="break-all font-medium text-slate-900">{profile.email}</dd>
-                      </div>
-                      {studentProfile?.phone && (
-                        <div>
-                          <dt className="text-slate-500">Phone</dt>
-                          <dd className="font-medium text-slate-900">{studentProfile.phone}</dd>
-                        </div>
-                      )}
-                      {studentProfile?.university && (
-                        <div>
-                          <dt className="text-slate-500">University</dt>
-                          <dd className="font-medium text-slate-900">{studentProfile.university}</dd>
-                        </div>
-                      )}
-                      {studentProfile?.major && (
-                        <div>
-                          <dt className="text-slate-500">Field of study</dt>
-                          <dd className="font-medium text-slate-900">{studentProfile.major}</dd>
-                        </div>
-                      )}
-                      {studentProfile?.resumeUrl && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-slate-500">External CV link (optional)</dt>
-                          <dd className="break-all font-medium text-slate-900">
-                            {studentProfile.resumeUrl}
-                          </dd>
-                        </div>
-                      )}
-                      {studentProfile?.bio && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-slate-500">About me</dt>
-                          <dd className="mt-1 whitespace-pre-line text-slate-700">
-                            {studentProfile.bio}
-                          </dd>
-                        </div>
-                      )}
-                      {studentProfile?.skills && studentProfile.skills.length > 0 && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-slate-500">Skills</dt>
-                          <dd className="mt-1 flex flex-wrap gap-2">
-                            {studentProfile.skills.map((skill, index) => (
-                              <span
-                                key={`${skill}-${index}`}
-                                className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700"
-                              >
-                                {skill}
-                              </span>
-                            ))}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
                   </section>
                 )}
 

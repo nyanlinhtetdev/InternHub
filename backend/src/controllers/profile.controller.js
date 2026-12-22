@@ -58,7 +58,6 @@ const updateProfile = async (req, res) => {
       major,
       bio,
       skills,
-      resumeUrl,
       profileImage,
     } = req.body || {};
 
@@ -69,7 +68,6 @@ const updateProfile = async (req, res) => {
       university,
       major,
       bio,
-      resumeUrl,
       profileImage,
     };
 
@@ -102,21 +100,18 @@ const updateProfile = async (req, res) => {
       });
     }
 
-    // Validate URLs
-    for (const url of [resumeUrl, profileImage]) {
-      if (url) {
-        try {
-          const parsed = new URL(url);
+    if (profileImage) {
+      try {
+        const parsed = new URL(profileImage);
 
-          if (!["http:", "https:"].includes(parsed.protocol)) {
-            throw new Error();
-          }
-        } catch {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid profile image or resume URL",
-          });
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          throw new Error();
         }
+      } catch {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid profile image URL",
+        });
       }
     }
 
@@ -129,7 +124,6 @@ const updateProfile = async (req, res) => {
         major,
         bio,
         skills,
-        resumeUrl,
         profileImage,
       }
     );

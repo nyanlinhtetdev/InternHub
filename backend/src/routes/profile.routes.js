@@ -30,9 +30,8 @@ router.patch(
   profileController.changePassword
 );
 
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const cv = require("../services/profileCv.service");
+const storage = require("../services/storage.service");
 // CV file validation
 const { PDFDocument } = require("pdf-lib");
 
@@ -110,59 +109,45 @@ async function validateCV(req, res, next) {
   return next();
 }
 
-const cvDir = path.resolve(__dirname, "../../uploads/cv");
-const cvPath = req => path.join(cvDir, String(req.user.id) + ".pdf");
 const userOnly = [protect, authorizeRoles("USER")];
-router.get("/cv/status", ...userOnly, async (req,res) => {
-  try { await fs.access(cvPath(req)); res.json({success:true, uploaded:true}); }
-  catch (e) { if(e.code === "ENOENT") return res.json({success:true,uploaded:false}); res.status(500).json({success:false,message:"Unable to check CV"}); }
-});
-router.put("/cv", ...userOnly, readCV, validateCV, async (req,res) => {
-  if (!Buffer.isBuffer(req.body) || req.body.length < 8 || req.body.subarray(0,5).toString() !== "%PDF-")
-    return res.status(400).json({success:false,message:"Choose a valid PDF file"});
-  const temp = path.join(cvDir, randomUUID()+".tmp");
-  try {
-    await fs.mkdir(cvDir,{recursive:true});
-    await fs.writeFile(temp,req.body,{flag:"wx"});
-    await fs.rename(temp,cvPath(req));
-    res.json({success:true,uploaded:true});
-  } catch(e) {
-    await fs.unlink(temp).catch(()=>{});
-    res.status(500).json({success:false,message:"Unable to save CV"});
-  }
-});
-router.get("/cv", ...userOnly, async (req,res) => {
-  res.set("Cache-Control","no-store");
-  res.set("X-Content-Type-Options","nosniff");
-  res.download(cvPath(req),"CV.pdf",err=>{if(err&&!res.headersSent)res.status(err.code==="ENOENT"?404:500).json({success:false,message:"CV unavailable"});});
-});
 
-
-// Delete own CV
-router.delete("/cv", ...userOnly, async (req, res) => {
-  try {
-    await fs.unlink(cvPath(req));
-
-    return res.status(200).json({
-      success: true,
-      message: "CV deleted successfully",
-    });
-
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return res.status(404).json({
-        success: false,
-        message: "No uploaded CV found",
-      });
+function cvHandler(handle) {
+  return async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    try {
+      await handle(req, res);
+    } catch (error) {
+      if (storage.isMissing(error)) return unavailable(res);
+      console.error("Profile CV error", error.name, error.code);
+      res.status(503).json({ success: false, message: "Unable to access your CV. Please try again." });
     }
+  };
+}
 
-    console.error("Delete CV error:", error.code);
+function unavailable(res) {
+  return res.status(404).json({ success: false, message: "No uploaded CV found" });
+}
 
-    return res.status(500).json({
-      success: false,
-      message: "Unable to delete CV",
-    });
-  }
-});
+router.get("/cv/status", ...userOnly, cvHandler(async (req, res) => {
+  res.json({ success: true, uploaded: Boolean(await cv.currentKey(req.user.id)) });
+}));
+
+router.put("/cv", ...userOnly, readCV, validateCV, cvHandler(async (req, res) => {
+  await cv.replace(req.user.id, req.body);
+  res.json({ success: true, uploaded: true });
+}));
+
+router.get("/cv", ...userOnly, cvHandler(async (req, res) => {
+  const key = await cv.currentKey(req.user.id);
+  if (!key) return unavailable(res);
+  const pdf = await storage.readFile(key);
+  res.attachment("CV.pdf").send(pdf);
+}));
+
+router.delete("/cv", ...userOnly, cvHandler(async (req, res) => {
+  if (!await cv.replace(req.user.id, null)) return unavailable(res);
+  res.json({ success: true, message: "CV deleted successfully" });
+}));
 
 module.exports = router;
