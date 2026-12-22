@@ -28,7 +28,7 @@ const PAGE_SIZE = 10;
 
 function statusClass(status: ReportStatus) {
   if (status === "OPEN") return "bg-amber-50 text-amber-800 border-amber-200";
-  if (status === "UNDER_REVIEW") return "bg-blue-50 text-blue-700 border-blue-200";
+  if (status === "UNDER_REVIEW") return "bg-cyan-50 text-cyan-700 border-cyan-200";
   if (status === "RESOLVED") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   return "bg-slate-100 text-slate-700 border-slate-300";
 }
@@ -38,7 +38,7 @@ function SourceLink({ url }: { url: string | null | undefined }) {
   if (!url) return <span className="text-slate-400">Not provided</span>;
   if (!isSafeHttpUrl(url)) return <span className="break-all text-slate-700">{url}</span>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-blue-700 underline underline-offset-2">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-cyan-700 underline underline-offset-2">
       {url}
       <ExternalLink size={14} className="shrink-0" />
     </a>
@@ -246,7 +246,7 @@ export default function AdminReports({ token }: Props) {
             key={f}
             type="button"
             onClick={() => { setFilter(f); setPage(1); setNotice(null); setLoading(true); setError(null); }}
-            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
+            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-cyan-700 text-white border-cyan-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
           >
             {f === "ALL" ? "All" : f.replace("_", " ")}
           </button>
@@ -430,7 +430,7 @@ export default function AdminReports({ token }: Props) {
                 onChange={(e) => { setResolutionNote(e.target.value); setResolveError(null); }}
                 maxLength={1000}
                 rows={5}
-                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
                 placeholder="Describe what was reviewed and why the report is resolved"
                 disabled={resolvingId !== null}
               />

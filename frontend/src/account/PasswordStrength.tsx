@@ -55,8 +55,8 @@ export default function PasswordStrength({
     },
     {
       label: "Good",
-      bar: "bg-blue-500",
-      text: "text-blue-600",
+      bar: "bg-cyan-500",
+      text: "text-cyan-700",
     },
     {
       label: "Strong",

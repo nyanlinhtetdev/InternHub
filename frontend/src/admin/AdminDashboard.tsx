@@ -35,7 +35,7 @@ function StatCard({
           <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
           {hint ? <p className="mt-2 text-xs text-slate-500">{hint}</p> : null}
         </div>
-        <div className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600">{icon}</div>
+        <div className="grid size-10 place-items-center rounded-xl bg-cyan-50 text-cyan-700">{icon}</div>
       </div>
     </div>
   );
@@ -227,7 +227,7 @@ export default function AdminDashboard({ token }: Props) {
             <h3 className="text-sm font-semibold text-slate-900">Recent moderation activity</h3>
             <p className="mt-1 text-sm text-slate-600">Latest admin actions (read-only).</p>
           </div>
-          <Link to="/admin/moderation-logs" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-800">
+          <Link to="/admin/moderation-logs" className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-700 hover:text-cyan-800">
             <ScrollText size={15} /> View all activity
           </Link>
         </div>

@@ -134,7 +134,7 @@ export function useAccountRoutes() {
 
         <LoaderCircle
           size={38}
-          className="mx-auto animate-spin text-blue-600"
+          className="mx-auto animate-spin text-cyan-700"
         />
 
         <h2 className="mt-4 text-xl font-bold text-slate-900">
@@ -172,7 +172,7 @@ export function useAccountRoutes() {
         <button
           type="button"
           onClick={logoutError ? logout : retrySession}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-cyan-700 px-6 py-3 font-semibold text-white hover:bg-cyan-700"
         >
           <RefreshCw size={17} />
           Try again
@@ -233,6 +233,8 @@ export function useAccountRoutes() {
         }
       />
 
+<Route path="/employer/login" element={session ? <Navigate replace to={accountHome} /> : <AccountForm key="employer-login" mode="login" onLogin={handleLogin} />} />
+
 {/* Registration Account Selection */}
       <Route
         path="/register"
@@ -244,7 +246,7 @@ export function useAccountRoutes() {
 
               <section className="card w-full max-w-md text-center">
 
-                <p className="mb-3 text-sm font-semibold text-blue-600">
+                <p className="mb-3 text-sm font-semibold text-cyan-700">
                   InternHub
                 </p>
 
@@ -260,7 +262,7 @@ export function useAccountRoutes() {
 
                   <Link
                     to="/register/job-seeker"
-                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-blue-500 hover:bg-blue-50"
+                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-cyan-500 hover:bg-cyan-50"
                   >
                     <h2 className="text-lg font-semibold text-slate-900">
                       Find internships
@@ -273,7 +275,7 @@ export function useAccountRoutes() {
 
                   <Link
                     to="/register/organization"
-                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-blue-500 hover:bg-blue-50"
+                    className="block rounded-2xl border border-slate-200 p-5 text-left transition hover:border-cyan-500 hover:bg-cyan-50"
                   >
                     <h2 className="text-lg font-semibold text-slate-900">
                       Hire interns
@@ -288,9 +290,7 @@ export function useAccountRoutes() {
 
                 <p className="mt-8 text-sm text-slate-500">
                   Already have an account?{" "}
-                  <Link className="link" to="/login">
-                    Sign in
-                  </Link>
+                  <Link className="link" to="/login">Sign in</Link>
                 </p>
 
               </section>
@@ -434,10 +434,10 @@ export function useAccountRoutes() {
 
       <Route path="/employer" element={
         !session ? login : !employer ? <Navigate replace to={accountHome} /> :
-          <EmployerLayout signOut={logout} />
+          <EmployerLayout signOut={logout} company={session.user.employerProfile} token={session.token} />
       }>
         <Route index element={<Navigate replace to="dashboard" />} />
-        {session && (["dashboard", "company", "company/edit", "settings"] as const).map(page => (
+        {session && (["dashboard", "analytics", "company", "company/edit", "settings"] as const).map(page => (
           <Route key={page} path={page} element={
             <EmployerStatus key={page === "dashboard" ? "dashboard" : "profile"} token={session.token} user={session.user} page={page} />
           } />

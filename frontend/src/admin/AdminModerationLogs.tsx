@@ -42,7 +42,7 @@ function actionClass(action: ModerationActionType) {
     return "bg-red-50 text-red-700 border-red-200";
   }
   if (action.startsWith("CLOSE")) return "bg-slate-100 text-slate-700 border-slate-300";
-  if (action.startsWith("CREATE")) return "bg-blue-50 text-blue-700 border-blue-200";
+  if (action.startsWith("CREATE")) return "bg-cyan-50 text-cyan-700 border-cyan-200";
   return "bg-slate-50 text-slate-700 border-slate-200";
 }
 
@@ -126,7 +126,7 @@ export default function AdminModerationLogs({ token }: Props) {
             <select
               value={actionType}
               onChange={(e) => { setActionType(e.target.value as ActionFilter); setPage(1); setLoading(true); setError(null); }}
-              className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
             >
               {ACTION_FILTERS.map((v) => (
                 <option key={v} value={v}>{v === "ALL" ? "All actions" : actionLabel(v as ModerationActionType)}</option>
@@ -138,7 +138,7 @@ export default function AdminModerationLogs({ token }: Props) {
             <select
               value={targetType}
               onChange={(e) => { setTargetType(e.target.value as TargetFilter); setPage(1); setLoading(true); setError(null); }}
-              className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
             >
               {TARGET_FILTERS.map((v) => (
                 <option key={v} value={v}>{v === "ALL" ? "All targets" : targetLabel(v as ModerationTargetType)}</option>

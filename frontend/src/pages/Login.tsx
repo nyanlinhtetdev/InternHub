@@ -21,7 +21,7 @@ function Login() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/60 p-8 sm:p-10">
 
         <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-5">
+          <div className="w-14 h-14 bg-cyan-700 rounded-2xl flex items-center justify-center mx-auto mb-5">
             <span className="text-white text-2xl font-bold">I</span>
           </div>
 
@@ -45,7 +45,7 @@ function Login() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
-              className="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+              className="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition"
             />
           </div>
 
@@ -59,7 +59,7 @@ function Login() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
-              className="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+              className="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition"
             />
           </div>
 
@@ -69,14 +69,14 @@ function Login() {
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(event) => setRememberMe(event.target.checked)}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-cyan-700"
               />
               Remember me
             </label>
 
             <button
               type="button"
-              className="text-blue-600 font-semibold hover:text-blue-700"
+              className="text-cyan-700 font-semibold hover:text-cyan-700"
             >
               Forgot password?
             </button>
@@ -84,7 +84,7 @@ function Login() {
 
           <button
             type="submit"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-blue-200"
+            className="w-full bg-cyan-700 hover:bg-cyan-700 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-cyan-200"
           >
             Sign In
           </button>
@@ -92,7 +92,7 @@ function Login() {
 
         <p className="text-center text-sm text-slate-500 mt-7">
           Don't have an account?{" "}
-          <a href="/register" className="text-blue-600 font-semibold hover:underline">
+          <a href="/register" className="text-cyan-700 font-semibold hover:underline">
             Create account
           </a>
         </p>

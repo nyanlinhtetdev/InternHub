@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { Moon, Sun } from "lucide-react";
+import { ThemeContext } from "./theme";
 import {
   BrowserRouter,
   Routes,
@@ -13,6 +16,12 @@ import { useAccountRoutes } from "./account/routes";
 
 function App() {
   const { routes, session, loading } = useAccountRoutes();
+  const [dark, setDark] = useState(() => localStorage.getItem("internhub-login-theme") === "dark");
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("internhub-login-theme", dark ? "dark" : "light");
+  }, [dark]);
+  const themeButton = <button type="button" className={"global-theme-toggle" + (session?.user.role === "EMPLOYER" ? " employer-theme-toggle" : "")} onClick={() => setDark(!dark)} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
 
   const isUser = session?.user.role === "USER";
   const destination =
@@ -30,7 +39,7 @@ function App() {
         <div className="text-center">
           <div
             aria-hidden="true"
-            className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600"
+            className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-cyan-100 border-t-cyan-700"
           />
           <p
             role="status"
@@ -44,6 +53,8 @@ function App() {
   }
   return (
     <BrowserRouter>
+      <ThemeContext.Provider value={{ dark, toggle: () => setDark(value => !value) }}>
+      {themeButton}
       <Routes>
         <Route path="/" element={isUser ? <HomeDashboard session={session} /> : session ? restricted : <Landing session={session} />} />
         <Route path="/internships" element={isUser ? <Discovery session={session} /> : restricted} />
@@ -60,6 +71,7 @@ function App() {
           element={<Navigate to="/" replace />}
         />
       </Routes>
+      </ThemeContext.Provider>
     </BrowserRouter>
   );
 }

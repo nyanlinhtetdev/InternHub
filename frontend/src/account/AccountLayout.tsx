@@ -9,7 +9,7 @@ export default function AccountLayout() {
       {typeof state?.notice === "string" && (
         <p
           role="status"
-          className="p-3 text-center text-blue-800 bg-blue-50"
+          className="p-3 text-center text-cyan-800 bg-cyan-50"
         >
           {state.notice}
         </p>

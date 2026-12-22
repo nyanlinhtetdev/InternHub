@@ -26,13 +26,13 @@ export default function AdminAccess({
 
         <div className="text-center">
 
-          <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-100">
+          <div className="mx-auto mb-5 grid size-16 place-items-center rounded-2xl bg-cyan-700 text-white shadow-lg shadow-cyan-100">
 
             <ShieldCheck size={34} />
 
           </div>
 
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">
+          <p className="text-xs font-semibold uppercase tracking-widest text-cyan-700">
             Administrator account
           </p>
 
@@ -81,12 +81,12 @@ export default function AdminAccess({
 
           <Link
             to="/change-password"
-            className="flex items-center justify-between rounded-xl border border-slate-200 p-4 transition hover:border-blue-200 hover:bg-blue-50"
+            className="flex items-center justify-between rounded-xl border border-slate-200 p-4 transition hover:border-cyan-200 hover:bg-cyan-50"
           >
 
             <div className="flex items-center gap-3">
 
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-100 text-blue-600">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-100 text-cyan-700">
                 <KeyRound size={19} />
               </div>
 

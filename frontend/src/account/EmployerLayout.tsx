@@ -1,19 +1,20 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
-  BriefcaseBusiness, Building2, CirclePlus, GraduationCap, LayoutDashboard,
-  LogOut, Menu, Settings, X,
+  BriefcaseBusiness, Building2, GraduationCap, LayoutDashboard,
+  LogOut, Menu, Settings, X, CircleCheck, ChartNoAxesColumnIncreasing,
 } from "lucide-react";
+import { request } from "./api";
 
 const sections = [
-  { path: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { path: "internships", label: "My Internships", icon: BriefcaseBusiness },
-  { path: "internships/create", label: "Post Internship", icon: CirclePlus },
+  { path: "dashboard", label: "Overview", icon: LayoutDashboard },
+  { path: "analytics", label: "Analytics", icon: ChartNoAxesColumnIncreasing },
+  { path: "internships", label: "Internships", icon: BriefcaseBusiness },
   { path: "company", label: "Company Profile", icon: Building2 },
   { path: "settings", label: "Settings", icon: Settings },
 ];
 
-function Navigation({ signOut, current }: { signOut: () => void; current: string }) {
+function Navigation({ signOut, current, company }: { signOut: () => void; current: string; company?: { companyName: string; verificationStatus: string } | null }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   return (
@@ -24,10 +25,10 @@ function Navigation({ signOut, current }: { signOut: () => void; current: string
           toggle.current?.focus();
         }
       }}>
-      <div className="flex items-center justify-between px-5 py-4 md:py-7">
+      <div className="flex items-center justify-between px-5 py-4 md:hidden">
         <Link to="/employer/dashboard" onClick={() => setOpen(false)}
           className="flex items-center gap-2 text-xl font-bold tracking-tight">
-          <span className="rounded-xl bg-blue-600 p-2 text-white"><GraduationCap aria-hidden /></span>
+          <span className="rounded-xl bg-indigo-700 p-2 text-white"><GraduationCap aria-hidden /></span>
           InternHub
         </Link>
         <button ref={toggle} type="button" aria-label="Menu" aria-expanded={open}
@@ -36,18 +37,19 @@ function Navigation({ signOut, current }: { signOut: () => void; current: string
           {open ? <X /> : <Menu />}
         </button>
       </div>
+      <div className="hidden mx-4 border-b border-slate-200 px-3 pt-8 pb-6 text-center md:block"><div className="mx-auto flex size-16 items-center justify-center rounded-xl bg-indigo-950 text-2xl font-bold text-white">{company?.companyName?.trim().charAt(0).toUpperCase() || <Building2 aria-hidden />}</div><p className="mt-3 break-words font-bold text-slate-900">{company?.companyName || "Company account"}</p>{company?.verificationStatus === "APPROVED" && <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700"><CircleCheck size={13} aria-hidden />Verified</span>}</div>
       <nav id="employer-menu" aria-label="Employer"
-        className={(open ? "grid" : "hidden") + " gap-1 px-3 pb-5 md:grid"}>
+        className={(open ? "grid" : "hidden") + " gap-1 px-3 pt-5 pb-5 md:grid"}>
         {sections.map(({ path, label, icon: Icon }) => (
           <Link key={path} to={"/employer/" + path} onClick={() => setOpen(false)}
             aria-current={current === path ? "page" : undefined}
-            className="flex items-center gap-3 rounded-xl px-4 py-3 font-semibold text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-700">
+            className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-[current=page]:bg-indigo-100 aria-[current=page]:text-indigo-700">
             <Icon size={19} aria-hidden />{label}
           </Link>
         ))}
         <div className="my-3 border-t border-slate-200" />
         <button type="button" onClick={signOut}
-          className="flex items-center gap-3 rounded-xl px-4 py-3 font-semibold text-slate-600 hover:bg-red-50 hover:text-red-700">
+          className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700">
           <LogOut size={19} aria-hidden />Sign Out
         </button>
       </nav>
@@ -55,18 +57,26 @@ function Navigation({ signOut, current }: { signOut: () => void; current: string
   );
 }
 
-export default function EmployerLayout({ signOut }: { signOut: () => void }) {
+export default function EmployerLayout({ signOut, company, token }: { signOut: () => void; company?: { companyName: string; verificationStatus: string } | null; token: string }) {
+  const [profile, setProfile] = useState(company);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void request<{ profile: { companyName: string; verificationStatus: string } }>("/employer/profile", "GET", undefined, token).then(result => { if (active) setProfile(result.profile); }).catch(() => {}); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { active = false; window.removeEventListener("focus", refresh); };
+  }, [token]);
   const { pathname } = useLocation();
   const path = pathname.slice("/employer/".length).replace(/\/$/, "");
   const current = sections.find(section => section.path === path)
     ?? sections.find(section => path.startsWith(section.path + "/"));
 
   return (
-    <div className="min-h-dvh [&_a:hover]:no-underline md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
-      <Navigation key={pathname} current={current?.path ?? ""} signOut={signOut} />
-      <main className="mx-auto w-full min-w-0 max-w-5xl px-5 py-8 sm:p-10">
-        <p className="text-xs font-bold uppercase tracking-widest text-blue-700">Employer portal</p>
-        <h1 className="mt-2 mb-7 text-3xl font-bold tracking-tight">{current?.label}</h1>
+    <div className="employer-portal min-h-dvh bg-slate-50 [&_a:hover]:no-underline md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
+      <Navigation key={pathname} current={current?.path ?? ""} signOut={signOut} company={profile} />
+      <main className="mx-auto w-full min-w-0 max-w-7xl px-5 py-8 sm:p-10">
+        {path !== "dashboard" && <p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Employer portal</p>}
+        {path !== "dashboard" && <h1 className="mt-2 mb-7 text-3xl font-bold tracking-tight">{current?.label}</h1>}
         <Outlet />
       </main>
     </div>

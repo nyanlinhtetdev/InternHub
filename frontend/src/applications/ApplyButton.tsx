@@ -18,10 +18,10 @@ type Props = {
 };
 
 const primaryClass =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed";
 
 const appliedClass =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-800 transition hover:bg-blue-100";
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-5 py-3 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-100";
 
 export default function ApplyButton({ item, existingApplication }: Props) {
   if (existingApplication) {
@@ -54,7 +54,7 @@ export default function ApplyButton({ item, existingApplication }: Props) {
     const href = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(contact) ? `mailto:${contact}`
       : /^\+?[0-9() -]{7,24}$/.test(contact) ? `tel:${contact.replace(/[() -]/g, "")}` : undefined;
     return <p className="text-sm wrap-anywhere">Application contact: {href
-      ? <a className="font-semibold text-blue-700 underline" href={href}>{contact}</a> : contact}</p>;
+      ? <a className="font-semibold text-cyan-700 underline" href={href}>{contact}</a> : contact}</p>;
   }
 
   return (

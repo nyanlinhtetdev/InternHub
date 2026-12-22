@@ -36,7 +36,7 @@ type InternshipItem = {
 
 const panel = "rounded-2xl border border-slate-200 bg-white";
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed";
 const secondaryButton =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
@@ -153,7 +153,7 @@ export default function ApplyPage({ session }: { session: Session }) {
       <main className="mx-auto max-w-3xl px-4 py-6 md:px-6 md:py-8">
         <Link
           to={numericId ? `/internships/${numericId}` : "/internships"}
-          className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline"
+          className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:underline"
         >
           <ChevronLeft size={18} aria-hidden="true" />
           Back to internship
@@ -183,7 +183,7 @@ export default function ApplyPage({ session }: { session: Session }) {
         {!loading && !loadError && item && (
           <div className="space-y-5">
             <section className={panel + " p-5 md:p-6"}>
-              <p className="text-xs font-bold uppercase tracking-widest text-blue-700">
+              <p className="text-xs font-bold uppercase tracking-widest text-cyan-700">
                 Application
               </p>
               <h1 className="mt-2 text-2xl font-bold text-slate-900">{item.title}</h1>
@@ -294,7 +294,7 @@ export default function ApplyPage({ session }: { session: Session }) {
                       }}
                       disabled={submitting}
                       placeholder="Optional note to the employer..."
-                      className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
                     />
                     <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
                       <span className="text-red-700">{coverNoteError}</span>
@@ -310,7 +310,7 @@ export default function ApplyPage({ session }: { session: Session }) {
                       checked={confirmed}
                       disabled={submitting || cvUploaded !== true}
                       onChange={(event) => setConfirmed(event.target.checked)}
-                      className="mt-0.5 size-4 rounded border-slate-300 text-blue-600"
+                      className="mt-0.5 size-4 rounded border-slate-300 text-cyan-700"
                     />
                     <span>
                       I confirm that my current profile information and uploaded PDF CV will be

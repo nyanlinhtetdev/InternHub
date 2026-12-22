@@ -114,7 +114,7 @@ export default function AccountFile({
       </legend>
 
       <div className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-5 text-center">
-        <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-blue-100 text-blue-600">
+        <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-cyan-100 text-cyan-700">
           {photo ? (
             <ImageIcon size={24} aria-hidden="true" />
           ) : (
@@ -133,10 +133,10 @@ export default function AccountFile({
         </p>
 
         <label
-          className={`mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition focus-within:ring-2 focus-within:ring-blue-400 focus-within:ring-offset-2 ${
+          className={`mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-semibold text-white transition focus-within:ring-2 focus-within:ring-cyan-400 focus-within:ring-offset-2 ${
             disabled
               ? "cursor-not-allowed"
-              : "cursor-pointer hover:bg-blue-700"
+              : "cursor-pointer hover:bg-cyan-700"
           }`}
         >
           <Upload size={17} aria-hidden="true" />
@@ -170,17 +170,17 @@ export default function AccountFile({
         <div className="space-y-4">
           <div
             role="status"
-            className="rounded-xl bg-blue-50 p-4"
+            className="rounded-xl bg-cyan-50 p-4"
           >
-            <p className="break-all text-sm font-semibold text-blue-900">
+            <p className="break-all text-sm font-semibold text-cyan-900">
               {file.name}
             </p>
 
-            <p className="mt-1 text-xs text-blue-700">
+            <p className="mt-1 text-xs text-cyan-700">
               {(file.size / 1048576).toFixed(2)} MB
             </p>
 
-            <p className="mt-2 text-sm text-blue-800">
+            <p className="mt-2 text-sm text-cyan-800">
               {photo
                 ? "This photo is for preview only."
                 : "Select Save changes to upload your CV."}

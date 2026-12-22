@@ -7,17 +7,18 @@ import {
   CircleHelp,
   KeyRound,
   ChevronRight,
+  MapPin, Pencil,
 } from "lucide-react";
 
 import { useEffect, useRef, useState } from "react";
 import { request, type Session } from "./api";
-import EmployerDashboard, { type Dashboard } from "./EmployerDashboard";
+import EmployerDashboard, { EmployerAnalytics, type Dashboard } from "./EmployerDashboard";
 import CompanyEditor, { type Company } from "./CompanyEditor";
 
 type Props = {
   token: string;
   user: Session["user"];
-  page: "dashboard" | "company" | "company/edit" | "settings";
+  page: "dashboard" | "analytics" | "company" | "company/edit" | "settings";
 };
 
 const verification = {
@@ -66,8 +67,9 @@ export default function EmployerStatus({
   page,
 }: Props) {
 
-  const dashboard = page === "dashboard";
+  const dashboard = page === "dashboard" || page === "analytics";
   const [data, setData] = useState<Company | Dashboard | null>(null);
+  const [dashboardCompany, setDashboardCompany] = useState<Company | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const revision = useRef(0);
@@ -96,6 +98,13 @@ export default function EmployerStatus({
     };
   }, [token, retry, dashboard, page]);
 
+  useEffect(() => {
+    if (!dashboard) return;
+    let active = true;
+    void request<{ profile: Company }>("/employer/profile", "GET", undefined, token).then(result => { if (active) setDashboardCompany(result.profile); }).catch(() => {});
+    return () => { active = false; };
+  }, [dashboard, token]);
+
   const retryButton = (
     <button className="link mt-2" onClick={() => { setFailed(false); setRetry(n => n + 1); }}>Retry</button>
   );
@@ -118,12 +127,14 @@ export default function EmployerStatus({
           <div><dt className="text-sm text-slate-500">Work email</dt>
             <dd className="mt-1 font-semibold">{user.email}</dd></div>
         </dl>
-        <Link className="mt-7 flex items-center gap-3 border-t border-slate-200 pt-5 font-semibold text-blue-700" to="/change-password">
+        <Link className="mt-7 flex items-center gap-3 border-t border-slate-200 pt-5 font-semibold text-cyan-700" to="/change-password">
           <KeyRound size={19} />Change password<ChevronRight className="ml-auto" size={18} />
         </Link>
       </section>
     );
   }
+
+  if (page === "analytics" && "counts" in data) return <EmployerAnalytics data={data} />;
 
   const status = data.verificationStatus;
   const known = status === "PENDING" || status === "APPROVED" ||
@@ -134,43 +145,31 @@ export default function EmployerStatus({
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-            <Building2 aria-hidden />
+      {dashboard && <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-3xl font-bold tracking-tight">Welcome, {data.companyName}</h2><p className="mt-2 text-slate-600">Manage your company profile and internships.</p></div>{"counts" in data && data.canCreateDraft && <Link className="primary" to="/employer/internships/create">{canSubmit ? "Post an internship" : "Create draft"}</Link>}</div>}
+      <div className={dashboard ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_290px]" : ""}>
+      <div>
+      {dashboard ? <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div aria-hidden className="h-28 bg-gradient-to-br from-sky-200 via-blue-200 to-indigo-400 sm:h-36" />
+        <div className="relative flex items-start gap-4 px-5 pb-6 sm:px-6">
+          <div className="relative -mt-7 flex size-20 shrink-0 items-center justify-center rounded-xl border-4 border-white bg-indigo-950 text-3xl font-bold text-white shadow-sm">{data.companyName.trim().charAt(0).toUpperCase()}</div>
+          <div className="min-w-0 flex-1 pt-4">
+            <div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold">{data.companyName}</h2><span className={"inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold " + current.color}><StatusIcon size={14} aria-hidden />{current.title}</span></div>
+            {dashboardCompany?.companyAddress && <p className="mt-2 flex items-start gap-1 text-sm text-slate-600"><MapPin size={15} className="mt-0.5 shrink-0" aria-hidden />{dashboardCompany.companyAddress}</p>}
+            <p className="mt-2 text-sm leading-6 text-slate-600">{current.description}</p>
+            {(!known || failed) && retryButton}
           </div>
-          <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
-            <h2 className="text-xl font-bold">{data.companyName}</h2>
-            <h3 className={"mt-1 flex items-center gap-1.5 text-sm font-semibold " + current.color}>
-              <StatusIcon size={16} aria-hidden />{current.title}
-            </h3>
-          </div>
-          {dashboard && <Link className="link inline-flex items-center gap-1 text-sm" to="/employer/company">
-            View company profile <ChevronRight size={16} aria-hidden />
-          </Link>}
+          <Link className="mt-4 inline-flex shrink-0 items-center gap-2 rounded-lg border border-indigo-400 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50" to="/employer/company/edit"><Pencil size={15} aria-hidden />Edit profile</Link>
         </div>
+      </section> : <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="flex items-center gap-4"><div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700"><Building2 aria-hidden /></div><div><h2 className="text-xl font-bold">{data.companyName}</h2><h3 className={"mt-1 flex items-center gap-1.5 text-sm font-semibold " + current.color}><StatusIcon size={16} aria-hidden />{current.title}</h3></div></div>
         <p className="mt-4 text-sm leading-6 text-slate-600">{current.description}</p>
         {(!known || failed) && retryButton}
-        {"counts" in data ? (
-          data.recent.length > 0 && data.canCreateDraft &&
-            <Link className="primary mt-4 w-fit" to="/employer/internships/create">
-              {canSubmit ? "Post an internship" : "Create draft"}
-            </Link>
-        ) : (
-          <>
-            <div className="mt-5 border-t border-slate-100 pt-5 text-sm wrap-anywhere">
-              <p className="text-slate-500">Work email</p>
-              <p className="mt-1 font-medium">{user.email}</p>
-            </div>
-            <CompanyEditor company={data} token={token} onSaved={value => {
-              revision.current++;
-              setFailed(false);
-              setData(value);
-            }} />
-          </>
-        )}
-      </section>
+        {!("counts" in data) && <><div className="mt-5 border-t border-slate-100 pt-5 text-sm wrap-anywhere"><p className="text-slate-500">Work email</p><p className="mt-1 font-medium">{user.email}</p></div><CompanyEditor company={data} token={token} onSaved={value => { revision.current++; setFailed(false); setData(value); }} /></>}
+      </section>}
       {"counts" in data && <EmployerDashboard data={data} />}
+      </div>
+      {dashboard && <aside className="space-y-5"><section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-lg font-bold">Company profile</h2><p className="mt-3 text-sm leading-6 text-slate-600">Keep your company information up to date so internship seekers can learn about your business.</p><Link className="mt-5 inline-flex rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800" to="/employer/company/edit">Edit company profile</Link></section><section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-lg font-bold">Quick actions</h2><div className="mt-4 divide-y divide-slate-100"><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/internships">Manage internships <ChevronRight size={18} /></Link><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/company">View company profile <ChevronRight size={18} /></Link><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/settings">Account settings <ChevronRight size={18} /></Link></div></section></aside>}
+      </div>
     </>
   );
 }

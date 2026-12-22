@@ -97,7 +97,7 @@ export default function SkillsInput({
           {skills.map((skill) => (
             <li
               key={skill.toLowerCase()}
-              className="inline-flex max-w-full items-center gap-2 rounded-full border border-blue-100 bg-blue-50 py-1.5 pl-4 pr-2 text-sm font-medium text-blue-700"
+              className="inline-flex max-w-full items-center gap-2 rounded-full border border-cyan-100 bg-cyan-50 py-1.5 pl-4 pr-2 text-sm font-medium text-cyan-700"
             >
               <span className="min-w-0 break-words">
                 {skill}
@@ -108,7 +108,7 @@ export default function SkillsInput({
                 disabled={disabled}
                 aria-label={`Remove ${skill}`}
                 onClick={() => removeSkill(skill)}
-                className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-blue-200 disabled:opacity-50"
+                className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-cyan-200 disabled:opacity-50"
               >
                 <X size={15} aria-hidden="true" />
               </button>
@@ -126,7 +126,7 @@ export default function SkillsInput({
           disabled={disabled}
           autoComplete="off"
           placeholder="Add a skill"
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-normal text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-normal text-slate-900 placeholder:text-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-100"
           onChange={(event) => {
             setValue(event.target.value);
             setMessage("");
@@ -165,7 +165,7 @@ export default function SkillsInput({
           type="button"
           disabled={disabled || !value.trim()}
           onClick={() => addSkills(value)}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={18} aria-hidden="true" />
           Add

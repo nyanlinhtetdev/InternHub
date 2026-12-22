@@ -103,7 +103,7 @@ export default function ResetPassword({
     <main className="min-h-dvh grid place-items-center px-4 py-9">
       <section className="card w-full max-w-md text-center">
 
-        <div className="mx-auto mb-5 grid size-14 place-items-center bg-blue-600 text-white rounded-2xl">
+        <div className="mx-auto mb-5 grid size-14 place-items-center bg-cyan-700 text-white rounded-2xl">
           {success ? (
             <CircleCheck size={30} />
           ) : (
@@ -111,7 +111,7 @@ export default function ResetPassword({
           )}
         </div>
 
-        <p className="text-sm font-semibold text-blue-600 mb-2">
+        <p className="text-sm font-semibold text-cyan-700 mb-2">
           InternHub
         </p>
 

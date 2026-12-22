@@ -68,7 +68,7 @@ export default function CompanyEditor({ company, token, onSaved }: Props) {
     <section className="mt-7">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">{editing ? "Edit company details" : "Company details"}</h2>
-        {!editing && <button disabled={busy} className="font-semibold text-blue-700"
+        {!editing && <button disabled={busy} className="font-semibold text-cyan-700"
           onClick={() => { setNotice(""); navigate("/employer/company/edit"); }}>Edit profile</button>}
       </div>
       {editing ? (
@@ -81,7 +81,7 @@ export default function CompanyEditor({ company, token, onSaved }: Props) {
             </label>
           ))}
           <div className="flex gap-5 sm:col-span-2">
-            <button disabled={busy} className="rounded-xl bg-blue-600 px-4 py-2 text-white">
+            <button disabled={busy} className="rounded-xl bg-cyan-700 px-4 py-2 text-white">
               {busy ? "Saving…" : "Save changes"}
             </button>
             <button type="button" disabled={busy} onClick={() => { navigate("/employer/company", { replace: true }); setNotice(""); }}>Cancel</button>
