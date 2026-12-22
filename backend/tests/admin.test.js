@@ -120,7 +120,7 @@ test("APR: request and approval require an explicit positive PostgreSQL Int vers
   }
 });
 
-test("APR: proposed contract validates trimmed reasons and rejects client-controlled fields", () => {
+test("APR: review contract validates trimmed reasons and rejects client-controlled fields", () => {
   const parse = (body) => validateModerationRequest(body);
   assert.deepEqual(parse({ version: 4, reason: " Reviewed listing. " }),
     { ok: true, version: 4, reason: "Reviewed listing." });
@@ -153,8 +153,8 @@ test("APR: defensive rejection and closing use state and version, not publicatio
   assert.equal(evaluateReviewedTransition(row, "CLOSE", 4, NOW).code, "INVALID_TRANSITION");
   row.status = "APPROVED";
   assert.deepEqual(evaluateReviewedTransition(row, "CLOSE", 4, NOW), eligible);
+  assert.deepEqual(evaluateReviewedTransition(row, "REMOVE", 4, NOW), eligible);
   assert.equal(evaluateReviewedTransition(row, "REJECT", 4, NOW).code, "INVALID_TRANSITION");
-  assert.equal(evaluateReviewedTransition(row, "REMOVE", 4, NOW).code, "INVALID_ACTION");
 });
 
 function validCuratedPayload(overrides = {}) {
@@ -477,31 +477,34 @@ test("Curated internship duplicate detection matches normalized title/company/so
   );
 });
 
-test("Curated internship creation is blocked when required schema fields are missing", async () => {
-  const result = await adminService.createCuratedInternship(
-    validCuratedPayload(),
-    NOW,
-    { findDuplicateCuratedInternship: async () => null }
-  );
+test("Curated internship creation is blocked when required schema fields are missing", async t => {
+  const db = require("../src/config/prisma");
+  const original = db.$transaction;
+  t.after(() => { db.$transaction = original; });
+  db.$transaction = async fn => fn({
+    $queryRaw: async () => [{ id: 7 }],
+    $executeRaw: async () => 1,
+    internship: { findMany: async () => [], create: async () => {
+      throw Object.assign(new Error("missing column"), { code: "P2022" });
+    } },
+  });
+  const result = await adminService.createCuratedInternship(validCuratedPayload({ deadline: "2099-01-01T00:00:00Z" }), 7);
 
   assert.equal(result.ok, false);
   assert.equal(result.code, "SCHEMA_BLOCKED");
-  assert.match(result.message, /shared schema contract required/i);
+  assert.match(result.message, /migration is required/i);
 });
 
-test("Curated internship creation rejects duplicates before creation", async () => {
-  const result = await adminService.createCuratedInternship(
-    validCuratedPayload(),
-    NOW,
-    {
-      findDuplicateCuratedInternship: async () => ({
-        id: 99,
-        title: "Frontend Intern",
-        companyName: "Example Co",
-        sourceUrl: "https://example.com/jobs/frontend-intern",
-      }),
-    }
-  );
+test("Curated internship creation rejects duplicates before creation", async t => {
+  const db = require("../src/config/prisma");
+  const original = db.$transaction;
+  t.after(() => { db.$transaction = original; });
+  db.$transaction = async fn => fn({
+    $queryRaw: async () => [{ id: 7 }],
+    $executeRaw: async () => 1,
+    internship: { findMany: async () => [{ id: 99, ...validCuratedPayload() }] },
+  });
+  const result = await adminService.createCuratedInternship(validCuratedPayload({ deadline: "2099-01-01T00:00:00Z" }), 7);
 
   assert.equal(result.ok, false);
   assert.equal(result.code, "DUPLICATE");

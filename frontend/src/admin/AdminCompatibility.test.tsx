@@ -266,8 +266,83 @@ test('ADM-COMPAT-03: private drafts are not rendered and nullable fields are saf
   expect(card).toHaveTextContent('Deadline—')
   expect(card).toHaveTextContent('v3')
   expect(card).toHaveTextContent('Not linked to an employer')
+  expect(within(card).getByRole('button', { name: 'Approve & publish' })).toBeDisabled()
   expect(within(card).queryByRole('link')).toBeNull()
   await at('/admin/internships')
+})
+
+test('CUR: changing the reviewed form invalidates preview; duplicate keeps input; retry saves pending', async () => {
+  const user = userEvent.setup()
+  const attempts: unknown[] = []
+  const data = {
+    title: 'Community Intern', companyName: 'Sample', location: 'Yangon', workType: 'REMOTE',
+    noExperienceRequired: true, description: 'Help build apps', requirements: 'JavaScript',
+    sourceUrl: 'https://example.test/source', applicationLinkOrContact: 'apply@example.test',
+    deadline: '2099-05-01T05:30:00.000Z',
+  }
+  server.use(restore(),
+    http.post(apiUrl + '/admin/internships', async ({ request }) => {
+      attempts.push(await request.json())
+      if (attempts.length === 1) return HttpResponse.json({ success: false, code: 'DUPLICATE', message: 'Duplicate listing' }, { status: 409 })
+      return HttpResponse.json({ success: true, internship: { ...data, id: 88, status: 'PENDING' } }, { status: 201 })
+    }),
+    http.get(apiUrl + '/admin/internships', () => HttpResponse.json({ success: true, internships: [] })),
+  )
+  visit('/admin/internships/new')
+  await user.type(await screen.findByLabelText(/Internship title/), '  Community Intern  ')
+  await user.type(screen.getByLabelText(/Company name/), data.companyName)
+  await user.type(screen.getByLabelText(/Location/), data.location)
+  await user.selectOptions(screen.getByLabelText(/Work type/), data.workType)
+  await user.selectOptions(screen.getByLabelText(/Experience requirement/), 'yes')
+  await user.type(screen.getByLabelText(/Original source URL/), data.sourceUrl)
+  await user.type(screen.getByLabelText(/Application link or contact/), data.applicationLinkOrContact)
+  await user.type(screen.getByLabelText(/Deadline/), '2099-05-01T12:00')
+  await user.type(screen.getByLabelText(/Description/), data.description)
+  const requirements = screen.getByLabelText(/Requirements/)
+  await user.type(requirements, 'Java')
+  const button = (name: string) => screen.getByRole('button', { name })
+  await user.click(button('Validate & Preview'))
+  expect(button('Save for review')).toBeEnabled()
+  await user.type(requirements, 'Script')
+  expect(screen.queryByText('Save for review')).toBeNull()
+  expect(attempts).toEqual([])
+  await user.click(button('Validate & Preview'))
+  await user.click(button('Save for review'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Duplicate listing')
+  expect(requirements).toHaveValue('JavaScript')
+  await user.click(button('Save for review'))
+  await screen.findByText('Internship #88 saved for review.')
+  expect(attempts).toEqual([data, data])
+})
+
+test.each([
+  { action: 'approve', status: 'PENDING', label: 'Approve & publish' },
+  { action: 'reject', status: 'PENDING', label: 'Reject' },
+  { action: 'close', status: 'APPROVED', label: 'Close' },
+  { action: 'remove', status: 'APPROVED', label: 'Remove' },
+])('VER: $action sends only reviewed version and reason; conflict requires fresh review', async ({ action, status, label }) => {
+  const user = userEvent.setup()
+  const row = { id: 9, status, title: 'Pending role',
+    companyName: 'Review Co', employerId: 3, publicationAvailable: true, approvalEligibility: { eligible: true },
+    deadline: '2099-01-01T00:00:00Z' }
+  const calls: unknown[] = []
+  server.use(restore(),
+    http.get(apiUrl + '/admin/internships', () => HttpResponse.json({ success: true, internships: [{ ...row, version: calls.length ? 5 : 2 }] })),
+    http.patch(apiUrl + `/admin/internships/9/${action}`, async ({ request }) => {
+      calls.push(await request.json())
+      return HttpResponse.json({ success: false, code: 'VERSION_CONFLICT', message: 'Review the new version.' }, { status: 409 })
+    }),
+  )
+  visit('/admin/internships')
+  await user.click(await screen.findByRole('button', { name: label }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByRole('textbox')).toHaveFocus()
+  await user.type(dialog.getByRole('textbox'), '  checked  ')
+  await user.click(dialog.getByRole('button', { name: /^Confirm/ }))
+  await screen.findByText('v5')
+  expect(screen.getByRole('alert')).toHaveTextContent('Review the new version.')
+  expect(calls).toEqual([{ reason: 'checked', version: 2 }])
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('ADM-COMPAT-04: an employer cannot reach admin pages', async () => {

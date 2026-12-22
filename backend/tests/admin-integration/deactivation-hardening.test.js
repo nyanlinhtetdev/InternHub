@@ -233,7 +233,7 @@ test("EMP-H4: company history redacts unsafe fields and separates audit changes 
   assert.deepEqual(logs.map(row => row.reason), ["private moderator note", "private moderator note"]);
 });
 
-test("EMP-H5: unsafe and fee-bearing curated posts fail validation; valid previews still cannot publish", async t => {
+test("EMP-H5: unsafe and fee-bearing posts fail validation; valid creation cannot auto-publish", async t => {
   const ctx = createContext(t);
   const admin = await createAdmin(ctx);
   const payload = {
@@ -250,7 +250,9 @@ test("EMP-H5: unsafe and fee-bearing curated posts fail validation; valid previe
     const result = await send(invalid).expect(400);
     assert.equal(result.body.code, "VALIDATION_ERROR");
   }
-  assert.equal((await send({}).expect(409)).body.code, "SCHEMA_BLOCKED");
   assert.equal(await prisma.internship.count({ where: { sourceUrl: payload.sourceUrl } }), 0);
   assert.equal(await prisma.moderationLog.count({ where: { adminId: admin.id } }), 0);
+  const { body } = await send({}).expect(201);
+  assert.equal(body.internship.status, "PENDING");
+  assert.equal(await prisma.internship.count({ where: { sourceUrl: payload.sourceUrl, status: "APPROVED" } }), 0);
 });

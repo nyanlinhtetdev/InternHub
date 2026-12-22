@@ -122,7 +122,7 @@ async function waiter(tx, blocker) {
   assert.fail(`No PostgreSQL waiter behind PID ${blocker}`);
 }
 
-async function ordered(owner, first, second, independent = false, holdListing = false) {
+async function ordered(owner, first, second) {
   const requests = [];
   function start(make) {
     const promise = make().timeout(8000).then(response => ({ response }), error => ({ error }));
@@ -132,19 +132,12 @@ async function ordered(owner, first, second, independent = false, holdListing = 
   try {
     await prisma.$transaction(async tx => {
       await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`;
-      if (holdListing) {
-        // Approval is read-only while PUBLICATION_BLOCKED. Gate its SELECT
-        // in this isolated serial suite; no profile write depends on this table.
-        await tx.$executeRaw`LOCK TABLE "Internship" IN ACCESS EXCLUSIVE MODE`;
-      } else {
-        await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE id = ${owner.employerId} FOR UPDATE`;
-      }
+      await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE id = ${owner.employerId} FOR UPDATE`;
       const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
       start(first);
       const firstPid = await waiter(tx, pid);
-      const next = start(second);
-      if (independent) await next;
-      else await waiter(tx, firstPid);
+      start(second);
+      await waiter(tx, firstPid);
     }, { timeout: 6500 });
   } finally {
     // Drain in-flight handlers after the gate commits or rolls back, before cleanup.
@@ -208,23 +201,23 @@ for (const scenario of ["profile", "approve", "reject", "apply", "submit", "clos
           description: "Build apps", requirements: "JS", deadline: "2099-04-04T08:00:00+08:00",
         }),
         close: () => authed.patch(base + "/close", owner.token).send({ version: listing.version }),
-        publish: () => authed.patch(`/api/admin/internships/${listing.id}/approve`, admin.token).send({}),
+        publish: () => authed.patch(`/api/admin/internships/${listing.id}/approve`, admin.token).send({ version: listing.version }),
         decision: () => authed.patch(`${base}/applicants/${before.applications[0].id}/status`, owner.token)
           .send({ status: "SELECTED" }),
       };
       const pause = () => transition("deactivate");
       const other = operations[scenario];
-      // Publication never writes or locks the employer. Hold the later request
-      // until the earlier one has completed, with the two HTTP calls overlapping.
-      const independent = scenario === "publish";
-      const holdPause = independent ? !pauseFirst : pauseFirst;
-      const responses = await ordered(owner, holdPause ? pause : other, holdPause ? other : pause,
-        independent, independent && pauseFirst);
-      const [paused, result] = holdPause ? responses : responses.reverse();
+      const responses = await ordered(owner, pauseFirst ? pause : other, pauseFirst ? other : pause);
+      const [paused, result] = pauseFirst ? responses : responses.reverse();
       assert.equal(paused.status, 200);
       assert.equal(paused.body.changed, true);
       const state = await f.state();
-      checkTransition(f, state, "deactivate", "deactivate");
+      if (scenario === "publish" && !pauseFirst) {
+        assert.equal(state.logs.length, 2);
+        assert.equal(state.logs[0].actionType, "APPROVE_INTERNSHIP");
+        assert.equal(state.logs[0].targetId, listing.id);
+        checkTransition(f, { ...state, logs: state.logs.slice(1) }, "deactivate", "deactivate");
+      } else checkTransition(f, state, "deactivate", "deactivate");
       assert.equal(state.audits.length, scenario === "profile" ? 2 : 1);
       if (scenario === "profile") {
         assert.equal(result.status, 200);
@@ -241,8 +234,10 @@ for (const scenario of ["profile", "approve", "reject", "apply", "submit", "clos
         assert.equal(result.status, 409);
         assert.equal(result.body.code, pauseFirst ? "DEACTIVATED_TRANSITION_BLOCKED" : "DEACTIVATION_REQUIRED");
       } else if (scenario === "publish") {
-        assert.equal(result.status, 409);
-        assert.equal(result.body.code, "PUBLICATION_BLOCKED");
+        assert.equal(result.status, pauseFirst ? 409 : 200);
+        if (pauseFirst) assert.equal(result.body.code, "EMPLOYER_NOT_APPROVED");
+        const student = await createUser(f.ctx);
+        await authed.get(`/api/internships/${listing.id}`, student.token).expect(404);
       } else if (scenario === "apply") {
         assert.equal(result.status, pauseFirst ? 404 : 201);
         assert.equal(state.applications.length, pauseFirst ? 0 : 1);
@@ -260,8 +255,8 @@ for (const scenario of ["profile", "approve", "reject", "apply", "submit", "clos
       } else {
         assert.equal(result.status, pauseFirst ? 403 : 200);
       }
-      if (!pauseFirst && (scenario === "submit" || scenario === "close")) {
-        assert.equal(state.internship.status, scenario === "submit" ? "PENDING" : "CLOSED");
+      if (!pauseFirst && ["submit", "close", "publish"].includes(scenario)) {
+        assert.equal(state.internship.status, { submit: "PENDING", close: "CLOSED", publish: "APPROVED" }[scenario]);
         assert.equal(state.internship.version, listing.version + 1);
       } else assert.deepEqual(state.internship, listing);
       if (hasCv) {

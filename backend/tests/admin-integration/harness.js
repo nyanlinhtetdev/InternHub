@@ -51,7 +51,7 @@ function createContext(t) {
         },
       }),
       prisma.internship.deleteMany({
-        where: { id: { in: state.internships } },
+        where: { OR: [{ id: { in: state.internships } }, { curatedById: { in: state.users } }] },
       }),
       prisma.user.deleteMany({
         where: { id: { in: state.users } },

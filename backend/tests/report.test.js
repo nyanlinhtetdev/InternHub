@@ -501,7 +501,7 @@ test("Internship rejection creates moderation log atomically", async () => {
   prismaMock.internship.findUnique = async () => {
     internshipFindCalls += 1;
     if (internshipFindCalls === 1) {
-      return { id: 5, title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", deadline: new Date(FUTURE_DEADLINE), status: "PENDING", createdAt: new Date(), updatedAt: new Date() };
+      return { ...reviewRow(), employerId: 9, curatedById: null };
     }
     return { id: 5, title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", deadline: new Date(FUTURE_DEADLINE), status: "REJECTED", createdAt: new Date(), updatedAt: new Date() };
   };
@@ -509,14 +509,15 @@ test("Internship rejection creates moderation log atomically", async () => {
   prismaMock.moderationLog.create = async (args) => { calls.push(["log", args]); return { id: 1 }; };
   prismaMock.$transaction = async (fn) => fn(prismaMock);
 
-  const req = { user: { id: 1, role: "ADMIN" }, params: { id: "5" }, body: { reason: "Incomplete listing" } };
+  const req = { user: { id: 1, role: "ADMIN" }, params: { id: "5" }, body: { version: 4, reason: "Incomplete listing" } };
   const res = createResponse();
   await adminController.rejectInternship(req, res);
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
   assert.equal(calls[0][0], "updateMany");
-  assert.deepEqual(calls[0][1].where, { id: 5, status: "PENDING" });
+  assert.deepEqual(calls[0][1].where, { id: 5, status: "PENDING", version: 4, employerId: 9, curatedById: null });
+  assert.deepEqual(calls[0][1].data, { status: "REJECTED", version: { increment: 1 } });
   assert.equal(calls[1][1].data.actionType, "REJECT_INTERNSHIP");
   assert.equal(calls[1][1].data.targetType, "INTERNSHIP");
   assert.equal(calls[1][1].data.targetId, 5);
@@ -531,7 +532,7 @@ test("Internship closing creates moderation log atomically", async () => {
   prismaMock.internship.findUnique = async () => {
     internshipFindCalls += 1;
     if (internshipFindCalls === 1) {
-      return { id: 6, status: "APPROVED", deadline: new Date(FUTURE_DEADLINE), title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date() };
+      return { ...reviewRow(), id: 6, status: "APPROVED" };
     }
     return { id: 6, status: "CLOSED", deadline: new Date(FUTURE_DEADLINE), title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date() };
   };
@@ -539,7 +540,7 @@ test("Internship closing creates moderation log atomically", async () => {
   prismaMock.moderationLog.create = async (args) => { calls.push(args.data); return { id: 1 }; };
   prismaMock.$transaction = async (fn) => fn(prismaMock);
 
-  const req = { user: { id: 2, role: "ADMIN" }, params: { id: "6" }, body: {} };
+  const req = { user: { id: 2, role: "ADMIN" }, params: { id: "6" }, body: { version: 4 } };
   const res = createResponse();
   await adminController.closeInternship(req, res);
 
@@ -743,13 +744,13 @@ test("APR: review list exposes minimal eligibility, keeps snapshot and separates
     id: 9, companyName: "Current name", verificationStatus: "APPROVED", accountActive: true,
   });
   assert.deepEqual(owned.approvalEligibility, { eligible: true, code: null });
-  assert.equal(owned.publicationAvailable, false);
+  assert.equal(owned.publicationAvailable, true);
   assert.equal(unlinked.employer, null);
   assert.deepEqual(unlinked.approvalEligibility, { eligible: false, code: "PUBLICATION_BLOCKED" });
   assert.equal(unlinked.publicationAvailable, false);
 });
 
-test("APR: eligible owned internship remains blocked on the live path without writes or logs", async () => {
+test("APR: eligible preview without locked ownership stays blocked without writes or logs", async () => {
   prismaMock.internship.findUnique = async () => reviewRow();
   prismaMock.internship.updateMany = async () => assert.fail("unexpected approval");
   prismaMock.moderationLog.create = async () => assert.fail("unexpected audit");
@@ -769,7 +770,7 @@ for (const status of ["DRAFT", "APPROVED"]) {
     prismaMock.internship.updateMany = async () => ({ count: 0 });
     prismaMock.moderationLog.create = async () => assert.fail("conflict cannot log");
     const res = createResponse();
-    await adminController.rejectInternship({ user: { id: 1 }, params: { id: "5" }, body: {} }, res);
+    await adminController.rejectInternship({ user: { id: 1 }, params: { id: "5" }, body: { version: 4 } }, res);
     assert.equal(res.statusCode, status === "DRAFT" ? 403 : 409);
     assert.equal(res.body.code, status === "DRAFT" ? "PRIVATE_DRAFT_ACCESS_BLOCKED" : "INVALID_TRANSITION");
     assert.deepEqual(Object.keys(res.body).sort(), ["code", "message", "success"]);

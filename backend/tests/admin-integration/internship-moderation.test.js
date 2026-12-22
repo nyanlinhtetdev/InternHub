@@ -15,7 +15,7 @@ test("INT-01: admin rejects a pending internship and logs REJECT_INTERNSHIP", as
 
   const { body } = await authed
     .patch(`/api/admin/internships/${internship.id}/reject`, admin.token)
-    .send({ reason: "Misleading listing" })
+    .send({ version: internship.version, reason: "Misleading listing" })
     .expect(200);
 
   assert.equal(body.success, true);
@@ -43,6 +43,7 @@ test("INT-02: admin closes an approved internship and logs CLOSE_INTERNSHIP", as
 
   const { body } = await authed
     .patch(`/api/admin/internships/${internship.id}/close`, admin.token)
+    .send({ version: internship.version })
     .expect(200);
 
   assert.equal(body.success, true);
@@ -92,13 +93,14 @@ test("INT-03: private drafts are protected from admin reads and moderation", asy
   assert.equal(logs, 0);
 });
 
-test("INT-04: internship approval remains PUBLICATION_BLOCKED and is not logged", async (t) => {
+test("INT-04: unowned legacy approval remains PUBLICATION_BLOCKED and is not logged", async (t) => {
   const ctx = createContext(t);
   const admin = await createAdmin(ctx);
   const internship = await createInternship(ctx, { status: "PENDING" });
 
   const { body } = await authed
     .patch(`/api/admin/internships/${internship.id}/approve`, admin.token)
+    .send({ version: internship.version })
     .expect(409);
 
   assert.equal(body.code, "PUBLICATION_BLOCKED");
@@ -139,8 +141,8 @@ test("INT-06: concurrent internship rejections change once and log once", async 
   const internship = await createInternship(ctx, { status: "PENDING" });
 
   const responses = await Promise.all([
-    authed.patch(`/api/admin/internships/${internship.id}/reject`, admin.token),
-    authed.patch(`/api/admin/internships/${internship.id}/reject`, admin.token),
+    authed.patch(`/api/admin/internships/${internship.id}/reject`, admin.token).send({ version: internship.version }),
+    authed.patch(`/api/admin/internships/${internship.id}/reject`, admin.token).send({ version: internship.version }),
   ]);
 
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);

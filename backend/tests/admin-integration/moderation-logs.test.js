@@ -49,6 +49,7 @@ test("LOG-02: moderation logs filter by action type and target type", async (t) 
     .expect(200);
   await authed
     .patch(`/api/admin/internships/${internship.id}/reject`, admin.token)
+    .send({ version: internship.version })
     .expect(200);
 
   const byAction = await authed
