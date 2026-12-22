@@ -5,6 +5,7 @@ import { ArrowLeft, CalendarDays, MapPin, Plus, Search } from "lucide-react";
 import { ApiError, request } from "./api";
 import { badges, base, secondary, type Listing, type Result } from "./internship";
 import InternshipEditor from "./InternshipEditor";
+import EmployerApplicantsPage from "../applications/EmployerApplicantsPage";
 
 type Page = { items: Listing[]; page: number; pageSize: number; total: number };
 type Company = { profile: { verificationStatus: string } };
@@ -211,6 +212,13 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
       {row.requirements && <section><h3 className="font-semibold">Requirements</h3>
         <p className="mt-2 whitespace-pre-line wrap-anywhere text-slate-700">{row.requirements}</p></section>}
       <Actions row={row} token={token} reload={reload} />
+      {["APPROVED", "EXPIRED", "CLOSED"].includes(row.displayStatus) && (
+        <div className="border-t border-slate-100 pt-4">
+          <Link className="primary w-fit" to={base + "/" + row.id + "/applicants"}>
+            Manage Applicants
+          </Link>
+        </div>
+      )}
     </article>
   );
 }
@@ -220,17 +228,19 @@ export default function EmployerInternships({ token }: { token: string }) {
   const route = path.replace(/\/$/, "");
   const { search, key } = useLocation();
   const [revision, setRevision] = useState(0);
+  const applicantsRoute = /^[1-9]\d*\/applicants$/.test(route);
   const supported = !route || route === "create" || /^[1-9]\d*(\/edit)?$/.test(route);
   return (
     <>
-      {route && <Link className="link mb-5 inline-flex items-center gap-2" to={base + search}>
+      {route && <Link className="link mb-5 inline-flex items-center gap-2" to={applicantsRoute ? base : base + search}>
         <ArrowLeft size={17} aria-hidden />Back to My Internships
       </Link>}
-      {supported ? (
+      {applicantsRoute ? (
+        <EmployerApplicantsPage key={route} token={token} internshipId={route.split("/")[0]} />
+      ) : supported ? (
         <Content key={key + "-" + revision} token={token} route={route} reload={() => setRevision(n => n + 1)} />
       ) : (
-        <p role="status" className="card">{route.includes("/applicants")
-          ? "Applicant management is unavailable" : "Internship page not found"}</p>
+        <p role="status" className="card">Internship page not found</p>
       )}
     </>
   );

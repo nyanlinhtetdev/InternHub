@@ -31,14 +31,16 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookmarks          Bookmark[]
-  studentProfile     StudentProfile?
-  employerProfile    EmployerProfile?
-  sessions           Session[]
-  passwordResetToken PasswordResetToken?
-  reports            Report[]        @relation("ReportReporter")
-  resolvedReports    Report[]        @relation("ReportResolvedBy")
-  moderationLogs     ModerationLog[] @relation("ModerationLogAdmin")
+  bookmarks            Bookmark[]
+  applications         Application[]       @relation("ApplicantApplications")
+  applicationDecisions Application[]       @relation("ApplicationDecisions")
+  studentProfile       StudentProfile?
+  employerProfile      EmployerProfile?
+  sessions             Session[]
+  passwordResetToken   PasswordResetToken?
+  reports              Report[]            @relation("ReportReporter")
+  resolvedReports      Report[]            @relation("ReportResolvedBy")
+  moderationLogs       ModerationLog[]     @relation("ModerationLogAdmin")
 }
 
 model StudentProfile {
@@ -118,6 +120,7 @@ model Internship {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
   bookmarks            Bookmark[]
+  applications         Application[]
   reports              Report[]
   employerId           Int?
 
@@ -229,4 +232,49 @@ model ModerationLog {
   @@index([adminId])
   @@index([targetType, targetId])
   @@index([createdAt])
+}
+
+// Job Applications
+enum ApplicationStatus {
+  SUBMITTED
+  SELECTED
+  REJECTED
+}
+
+model Application {
+  id                  Int               @id @default(autoincrement())
+  userId              Int
+  internshipId        Int
+  status              ApplicationStatus @default(SUBMITTED)
+  coverNote           String?
+
+  // Submitted applicant profile snapshot (existing User and StudentProfile fields only)
+  applicantName       String
+  applicantEmail      String
+  applicantPhone      String?
+  applicantUniversity String?
+  applicantMajor      String?
+  applicantBio        String?
+  applicantSkills     String[]          @default([])
+  applicantResumeUrl  String?
+
+  // Immutable CV snapshot stored outside public web roots under backend/uploads/applications/
+  cvStorageKey        String            @unique
+  cvOriginalName      String            @default("CV.pdf")
+
+  // Human employer decision metadata
+  decidedById         Int?
+  decidedAt           DateTime?
+
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  user       User       @relation("ApplicantApplications", fields: [userId], references: [id], onDelete: Cascade)
+  internship Internship @relation(fields: [internshipId], references: [id], onDelete: Restrict)
+  decidedBy  User?      @relation("ApplicationDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, internshipId])
+  @@index([userId, createdAt])
+  @@index([internshipId, status, createdAt])
+  @@index([decidedById])
 }

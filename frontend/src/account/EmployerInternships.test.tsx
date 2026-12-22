@@ -65,9 +65,26 @@ test('LIST-03 SUB-05 APP-06: state-specific actions, no applicant controls', asy
   expect(screen.queryByText(/applicant/i)).not.toBeInTheDocument()
 })
 
-test('APP-06: direct applicant URL never requests student data or CVs', async () => {
+test('APP-06: direct applicant URL loads applicant management for the internship', async () => {
+  server.use(http.get(api + '/12/applicants', () => HttpResponse.json({
+    success: true,
+    internship: {
+      id: 12,
+      title: 'Developer',
+      companyName: 'Test Company',
+      location: 'Yangon',
+      workType: 'REMOTE',
+      deadline: '2099-04-01T03:30:00.000Z',
+      status: 'APPROVED',
+      displayStatus: 'APPROVED',
+    },
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+  })))
   visit('/12/applicants')
-  await screen.findByText('Applicant management is unavailable')
+  await screen.findByText('No applicants yet')
   expect(link('Back to My Internships')).toHaveAttribute('href', base)
 })
 

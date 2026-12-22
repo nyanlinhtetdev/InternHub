@@ -109,7 +109,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 | Rejected listings | Allow revision through a draft. Retain the rejection reason when the admin module supplies one. |
 | Work types | Start with `REMOTE` and `ONSITE`, the two values supported by the current schema and discovery filters. |
 | Corrections after approval | Close the listing and submit a new one. No reopening or in-place edits in the first release. |
-| Applicant decisions | Use Person 3's shared application statuses and transition rules. Suggested labels are Applied, Reviewing, Shortlisted, Accepted and Rejected. |
+| Applicant decisions | Use Person 3's shared application statuses and transition rules. Suggested labels are SUBMITTED, SELECTED, REJECTED. |
 
 ## 2. Portal access, navigation and account settings
 
