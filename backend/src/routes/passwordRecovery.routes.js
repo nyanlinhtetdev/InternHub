@@ -121,20 +121,30 @@ async function issueReset(email, config) {
     },
   });
 
+  // Keep response generic for unknown/inactive/admin accounts.
   if (!user || !user.isActive || user.role === "ADMIN") return;
 
   const token = generateResetToken();
   const now = new Date();
-  const data = { tokenHash: hashResetToken(token), createdAt: now,
-    expiresAt: new Date(now.getTime() + TTL), usedAt: null };
+  const data = {
+    tokenHash: hashResetToken(token),
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + TTL),
+    usedAt: null,
+  };
+
   // Only one concurrent request can rotate or create the account's token.
   const rotated = await prisma.passwordResetToken.updateMany({
-    where: { userId: user.id, createdAt: { lte: new Date(now.getTime() - COOLDOWN) } },
+    where: {
+      userId: user.id,
+      createdAt: { lte: new Date(now.getTime() - COOLDOWN) },
+    },
     data,
   });
   if (!rotated.count) {
     const inserted = await prisma.passwordResetToken.createMany({
-      data: [{ userId: user.id, ...data }], skipDuplicates: true,
+      data: [{ userId: user.id, ...data }],
+      skipDuplicates: true,
     });
     if (!inserted.count) return;
   }
