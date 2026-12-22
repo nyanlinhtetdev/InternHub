@@ -1,5 +1,7 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../config/prisma");
+const { needsEmailVerification } =
+  require("../services/emailVerification.service");
 
 // Protect authenticated routes
 const protect = async (req, res, next) => {
@@ -67,6 +69,7 @@ const protect = async (req, res, next) => {
             email: true,
             role: true,
             isActive: true,
+            emailVerifiedAt: true,
 
             employerProfile: {
               select: {
@@ -92,6 +95,14 @@ const protect = async (req, res, next) => {
       return res.status(401).json({
         success: false,
         message: "Your account is currently unavailable.",
+      });
+    }
+
+    if (needsEmailVerification(session.user)) {
+      return res.status(401).json({
+        success: false,
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Please verify your email before continuing.",
       });
     }
 

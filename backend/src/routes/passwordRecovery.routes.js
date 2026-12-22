@@ -118,10 +118,43 @@ async function issueReset(email, config) {
     where: { email },
     select: {
       id: true,
-      email    try {
+      email: true,
+      isActive: true,
+    },
+  });
+
+  if (!user?.isActive) return;
+
+  const token = crypto.randomBytes(32).toString("hex");
+  const now = new Date();
+
+  const data = {
+    tokenHash: hashToken(token),
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + TTL),
+    usedAt: null,
+  };
+
+  const existing = await prisma.passwordResetToken.findUnique({
+    where: { userId: user.id },
+    select: { id: true },
+  });
+
+  if (existing) {
+    const updated = await prisma.passwordResetToken.updateMany({
+      where: {
+        userId: user.id,
+        createdAt: {
+          lte: new Date(now.getTime() - COOLDOWN),
+        },
+      },
+      data,
+    });
+
+    if (updated.count !== 1) return;
+  } else {
+    try {
       await prisma.passwordResetToken.create({
-        data: {
-         Token.create({
         data: {
           userId: user.id,
           ...data,

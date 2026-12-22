@@ -6,6 +6,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import AccountForm from "./AccountForm";
 import ForgotPassword from "./ForgotPassword";
 import ResetPassword from "./ResetPassword";
+import VerifyEmail from "./VerifyEmail";
 import Profile from "./Profile";
 import EmployerInternships from "./EmployerInternships";
 import EmployerLayout from "./EmployerLayout";
@@ -358,6 +359,8 @@ export function useAccountRoutes() {
           )
         }
       />
+
+      <Route path="/verify-email" element={<VerifyEmail />} />
 
       {/* User Profile */}
       <Route

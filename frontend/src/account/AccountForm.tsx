@@ -148,7 +148,7 @@ export default function AccountForm({
       const email = read("email").trim().toLowerCase();
       const role = kind.toUpperCase();
       if (signup) {
-        await request("/auth/register", "POST", {
+        const registration = await request<{ emailVerificationRequired?: boolean }>("/auth/register", "POST", {
           name: read("name").trim(),
           email,
           password: read("new"),
@@ -162,6 +162,14 @@ export default function AccountForm({
               }
             : {}),
         });
+        if (registration.emailVerificationRequired) {
+          go("/verify-email", {
+            replace: true,
+            state: { email },
+          });
+          return;
+        }
+
         go("/login", {
           replace: true,
           state: {
@@ -195,6 +203,14 @@ export default function AccountForm({
         onPasswordChanged?.();
       }
     } catch (err) {
+      if (login && err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") {
+        go("/verify-email", {
+          replace: true,
+          state: { email: read("email").trim().toLowerCase() },
+        });
+        return;
+      }
+
       if (change && err instanceof ApiError && err.status === 401) {
         go("/login", { replace: true });
         return;

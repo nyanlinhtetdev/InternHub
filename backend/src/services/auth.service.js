@@ -2,6 +2,8 @@ const crypto = require("node:crypto");
 const prisma = require("../config/prisma");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { needsEmailVerification } =
+  require("./emailVerification.service");
 
 // Register User or Employer
 const registerUser = async ({
@@ -90,6 +92,10 @@ const loginUser = async ({ email, password }) => {
 
   if (!isPasswordValid) {
     return null;
+  }
+
+  if (needsEmailVerification(user)) {
+    return { emailNotVerified: true };
   }
 
   // Generate secure session credentials
@@ -209,6 +215,7 @@ const restoreSession = async (sessionToken) => {
           email: true,
           role: true,
           isActive: true,
+          emailVerifiedAt: true,
 
           employerProfile: {
             select: {
@@ -222,7 +229,11 @@ const restoreSession = async (sessionToken) => {
   });
 
   // Reject invalid or inactive sessions
-  if (!session || !session.user.isActive) {
+  if (
+    !session ||
+    !session.user.isActive ||
+    needsEmailVerification(session.user)
+  ) {
     return null;
   }
 

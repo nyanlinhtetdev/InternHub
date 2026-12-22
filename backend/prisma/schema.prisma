@@ -38,6 +38,8 @@ model User {
   employerProfile EmployerProfile?
   sessions Session[]
   passwordResetToken PasswordResetToken?
+  emailVerifiedAt DateTime?
+  emailVerificationToken EmailVerificationToken?
 }
 
 model StudentProfile {
@@ -210,4 +212,18 @@ model Application {
   @@index([userId, createdAt])
   @@index([internshipId, status, createdAt])
   @@index([decidedById])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    Int       @unique
+  email     String
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }

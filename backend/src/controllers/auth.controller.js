@@ -1,4 +1,5 @@
 const authService = require("../services/auth.service");
+const emailVerification = require("../services/emailVerification.service");
 const { SESSION_COOKIE_NAME, sessionCookieOptions } = require("../config/cookie");
 const { PASSWORD_REQUIREMENTS, meetsPasswordRequirements } = require("../config/password");
 
@@ -115,6 +116,16 @@ const register = async (req, res) => {
       }
     }
 
+    if (
+      emailVerification.verificationRequired() &&
+      !emailVerification.getMailConfig()
+    ) {
+      return res.status(503).json({
+        success: false,
+        message: "Email verification is temporarily unavailable.",
+      });
+    }
+
     // Create account
     const user = await authService.registerUser({
       name: name.trim(),
@@ -130,10 +141,21 @@ const register = async (req, res) => {
       }),
     });
 
+    const emailVerificationRequired =
+      emailVerification.verificationRequired();
+
+    if (emailVerificationRequired) {
+      emailVerification.queueVerification(user.email);
+    }
+
     // Registration successful
     return res.status(201).json({
       success: true,
+      emailVerificationRequired,
       message:
+        emailVerificationRequired
+          ? "Account created. Please verify your email."
+          :
         role === "EMPLOYER"
           ? "Your company registration has been submitted for review."
           : "Registration successful",
@@ -204,6 +226,14 @@ const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password",
+      });
+    }
+
+    if (result.emailNotVerified) {
+      return res.status(403).json({
+        success: false,
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Please verify your email before signing in.",
       });
     }
 
