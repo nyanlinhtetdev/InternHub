@@ -182,6 +182,14 @@ export async function downloadCV(token: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export async function readAuthorizedPdf(path: string, token: string) {
+  const res = await authorized(path, "GET", token);
+  if (!res.ok || res.headers.get("Content-Type")?.split(";")[0] !== "application/pdf") {
+    throw new ApiError(res.status, "Unable to preview this CV.");
+  }
+  return res.blob();
+}
+
 export async function downloadAuthorizedFile(
   path: string,
   fallbackFilename: string,

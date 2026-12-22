@@ -11,6 +11,7 @@ export const badges = {
 export const base = "/employer/internships";
 
 export type Listing = {
+  applicantCount?: number;
   id: number;
   title: string;
   status: keyof typeof badges;

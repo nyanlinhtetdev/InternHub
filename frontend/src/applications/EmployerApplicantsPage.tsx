@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   CalendarDays,
@@ -12,6 +12,7 @@ import {
 import { ApiError, request } from "../account/api";
 import { badges, secondary } from "../account/internship";
 import { formatDeadline } from "../deadline";
+import CvPreview from "../components/CvPreview";
 import StatusBadge from "./StatusBadge";
 import {
   APPLICATION_STATUSES,
@@ -42,13 +43,23 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
   if (pageParam && pageParam !== "1") query.set("page", pageParam);
   const queryString = query.toString();
 
+  const updateParams = useRef(setParams);
+  useEffect(() => { updateParams.current = setParams; }, [setParams]);
   const [listData, setListData] = useState<EmployerApplicantsPageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const id = Number(params.get("application"));
+  const selectedId = Number.isSafeInteger(id) && id > 0 ? id : null;
+  function selectApplicant(id: number | null) {
+    const next = new URLSearchParams(params);
+    if (id) next.set("application", String(id));
+    else next.delete("application");
+    setParams(next, { replace: true });
+  }
+  const [preview, setPreview] = useState(false);
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
@@ -63,16 +74,21 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
   const [downloadError, setDownloadError] = useState("");
 
   // A company may lose approval after the list or detail has loaded.
-  function accessRevoked(err: unknown) {
+  const accessRevoked = useCallback((err: unknown) => {
     if (!(err instanceof ApiError) || err.status !== 403) return false;
     setListData(null);
-    setSelectedId(null);
+    updateParams.current(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("application");
+      return next;
+    }, { replace: true });
+    setPreview(false);
     setDetail(null);
     setPendingDecision(null);
     setErrorStatus(403);
     setError("Applicant access is restricted. Check your company verification status.");
     return true;
-  }
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -88,7 +104,14 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
           undefined,
           token
         );
-        if (live) setListData(result);
+        if (!live) return;
+        if (result.page > 1 && !result.items.length) {
+          const next = new URLSearchParams(queryString);
+          next.set("page", String(Math.max(1, Math.ceil(result.total / result.pageSize))));
+          updateParams.current(next, { replace: true });
+          return;
+        }
+        setListData(result);
       } catch (err) {
         if (!live || accessRevoked(err)) return;
         setListData(null);
@@ -102,7 +125,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     return () => {
       live = false;
     };
-  }, [internshipId, queryString, token, retryCount]);
+  }, [internshipId, queryString, token, retryCount, accessRevoked]);
 
   useEffect(() => {
     let live = true;
@@ -143,7 +166,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     return () => {
       live = false;
     };
-  }, [internshipId, selectedId, token, detailRetry]);
+  }, [internshipId, selectedId, token, detailRetry, accessRevoked]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,7 +176,6 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     const nextStatus = String(formData.get("status") || "").trim();
     if (nextSearch) next.set("search", nextSearch);
     if (nextStatus) next.set("status", nextStatus);
-    setSelectedId(null);
     setDecisionNotice("");
     setParams(next);
   }
@@ -162,7 +184,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     const next = new URLSearchParams(params);
     if (nextPage <= 1) next.delete("page");
     else next.set("page", String(nextPage));
-    setSelectedId(null);
+    next.delete("application");
     setParams(next);
   }
 
@@ -200,6 +222,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         `Application marked as ${APPLICATION_STATUS_META[result.application.status].label}.`
       );
       setPendingDecision(null);
+      if (statusParam) setRetryCount(n => n + 1);
     } catch (err) {
       if (accessRevoked(err)) return;
       setDecisionError(
@@ -277,7 +300,8 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                 </span>
               )}
               <span>
-                {listData.total} {listData.total === 1 ? "applicant" : "applicants"}
+                {(statusParam || searchParam) && listData.applicantCount !== undefined && `${listData.total} of `}
+                {listData.applicantCount ?? listData.total} {(listData.applicantCount ?? listData.total) === 1 ? "applicant" : "applicants"}
               </span>
             </div>
           </section>
@@ -317,7 +341,6 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                 type="button"
                 className="link py-3"
                 onClick={() => {
-                  setSelectedId(null);
                   setParams({});
                 }}
               >
@@ -351,8 +374,9 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                       <li key={item.id}>
                         <button
                           type="button"
+                          disabled={deciding}
                           onClick={() => {
-                            setSelectedId(item.id);
+                            selectApplicant(item.id);
                             setDecisionNotice("");
                           }}
                           className={
@@ -436,8 +460,9 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                   <h3 className="text-lg font-bold">Applicant details</h3>
                   <button
                     type="button"
+                    disabled={deciding}
                     aria-label="Close applicant details"
-                    onClick={() => setSelectedId(null)}
+                    onClick={() => selectApplicant(null)}
                     className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                   >
                     <X size={18} aria-hidden="true" />
@@ -487,7 +512,15 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                       </p>
                     )}
 
+                    {preview && <CvPreview title="Submitted CV" key={detail.id} token={token} name={detail.applicantName}
+                      onAccessError={accessRevoked}
+                      path={`/employer/internships/${internshipId}/applicants/${detail.id}/cv`}
+                      close={() => setPreview(false)} />}
                     <div className="flex flex-wrap gap-2">
+                      <button type="button" className={secondary + " inline-flex items-center gap-2"}
+                        onClick={() => setPreview(true)}>
+                        <FileText size={16} aria-hidden="true" />View CV
+                      </button>
                       <button
                         type="button"
                         disabled={downloading}

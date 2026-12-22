@@ -4,7 +4,7 @@
 
 ## Development tracker
 
-**Phase 10 complete. Phase 11 deferred.** Keep applicant controls and metrics hidden until Person 3 delivers the application module and the team agrees on permissions and status transitions.
+**Phase 11 integrated.** Approved employers can review applicants by internship and access submitted CVs.
 
 | Order | Development task | Status |
 |---|---|---|
@@ -18,7 +18,7 @@
 | 8 | Implement employer layout and routing | Complete |
 | 9 | Implement dashboard and company profile UI | Complete |
 | 10 | Implement internship management UI | Complete |
-| 11 | Integrate applicant management when the application module is ready | Waiting on Person 3 |
+| 11 | Integrate applicant management and private CV access | Implemented |
 | 12 | Complete end-to-end testing | Planned |
 
 GitHub Actions can be introduced now that the first test suite is working. CI setup remains optional and is still pending.
@@ -27,8 +27,8 @@ GitHub Actions can be introduced now that the first test suite is working. CI se
 
 - [x] [My Internships](frontend/src/account/EmployerInternships.tsx) supports filtered list and detail URLs, pagination and confirmed state changes. The [editor](frontend/src/account/InternshipEditor.tsx) uses local deadlines, saves incomplete drafts and reuses the saved ID on submission retry. Stale saves preserve input until explicit reload.
 - [x] All 30 frontend tests and 69 backend tests passed locally, along with frontend lint and production build. Headless Chrome checked desktop and mobile views, conflict handling, Myanmar time conversion and submission retry using mocked API responses.
-- [x] APP-06 is covered by [listing tests](frontend/src/account/EmployerInternships.test.tsx). No applicant information or actions appear. Direct applicant URLs do not fetch student data.
-- [ ] Phase 11 needs Person 3's application records linked to internships, submission API, agreed status transitions, submitted profile fields and authorized CV access. Complete LIST-03 applicant counts, DASH-04, APP-01 through APP-05 and application checks for CLS-01/02 after integration. Admin review checks remain with Person 5.
+- [x] APP-06 is covered by [listing tests](frontend/src/account/EmployerInternships.test.tsx). Eligible listings link to the authorized application API. Employer views use submitted snapshots.
+- [x] Phase 11 integrates the application records, employer dashboard counts, applicant management and private CV access. Discovery closure checks and admin review remain tracked separately.
 
 ### Phase 9 handoff
 
@@ -109,7 +109,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 | Rejected listings | Allow revision through a draft. Retain the rejection reason when the admin module supplies one. |
 | Work types | Start with `REMOTE` and `ONSITE`, the two values supported by the current schema and discovery filters. |
 | Corrections after approval | Close the listing and submit a new one. No reopening or in-place edits in the first release. |
-| Applicant decisions | Use Person 3's shared application statuses and transition rules. Suggested labels are SUBMITTED, SELECTED, REJECTED. |
+| Applicant decisions | Use Person 3's shared application statuses and transition rules. Only SUBMITTED applications can transition to SELECTED or REJECTED. |
 
 ## 2. Portal access, navigation and account settings
 
@@ -144,7 +144,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 - [x] **DASH-01** Show the company name, verification notice and actions available for that company. Unverified employers can save drafts and see why submission is unavailable.
 - [x] **DASH-02** Count only owned listings. Active means approved with a future deadline and a verified company. Show pending review, drafts, closed and expired separately.
 - [x] **DASH-03** Show up to five most recently created internships with status and links to details. View All opens My Internships. A company with no listings sees a create-draft action.
-- [ ] **DASH-04** After application integration, approved companies see total applications, submissions awaiting initial review and five recent applications linked to their respective listings. Count applications, so two submissions from one person to different listings count twice.
+- [x] **DASH-04** After application integration, approved companies see total applications, submissions awaiting initial review and five recent applications linked to their respective listings. Count applications, so two submissions from one person to different listings count twice.
 - [x] **DASH-05** Omit applicant metrics until real data is available. Never expose applicant information or counts to unverified employers.
 
 ## 5. Recruitment management
@@ -153,7 +153,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 
 - [x] **LIST-01** `/employer/internships` lists only internships owned by the signed-in employer profile. Never infer ownership from a company name or claim unowned curated listings.
 - [x] **LIST-02** Support title search, filtering by status, newest first and ten results per page. Changing filters resets pagination. Returning from details restores the previous filters and page.
-- [ ] **LIST-03** Show title, location, work type, deadline and status. Make each row a keyboard-accessible link with a pointer cursor. Keep management actions on the detail page. Omit missing draft details. Show applicant counts and Manage Applicants when eligible.
+- [x] **LIST-03** Show title, location, work type, deadline and status. Make each row a keyboard-accessible link with a pointer cursor. Keep management actions on the detail page. Omit missing draft details. Show applicant counts and Manage Applicants when eligible.
 - [x] **LIST-04** `/employer/internships/:id` shows the saved content, status and permitted actions. The server enforces the same ownership and state rules for direct requests.
 
 ### Drafts and submission
@@ -195,14 +195,14 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 
 ## 6. Applicants by internship
 
-**Dependency** — Person 3 owns application submission and the shared application model. Agree on status values, valid transitions, submitted profile fields and CV access before implementing these checks.
+The shared application API uses `SUBMITTED` followed by a final `SELECTED` or `REJECTED` decision. Employers review the submitted profile and PDF snapshot.
 
-- [ ] **APP-01** Manage Applicants opens `/employer/internships/:id/applicants`. Show the internship title, status, deadline, total applications and a return link to My Internships.
-- [ ] **APP-02** Show only this internship's applicants with name, date applied and status. Support name search, status filter, pagination and an empty state.
-- [ ] **APP-03** Open applicant details in a side panel. Show submitted information and authorized CV access when available. Closing the panel preserves the current list position and filters.
-- [ ] **APP-04** Allow valid application status changes. Persist the decision and update the list, dashboard counts and job seeker's application history. Reject invalid transitions without changing the previous status.
-- [ ] **APP-05** Approved employers can continue reviewing after closure or expiry. Verify company ownership and that the application belongs to the requested internship on every read, update and CV request.
-- [x] **APP-06** Keep applicant actions unavailable until the shared application API exists. Do not expose a job seeker's private profile or reuse the account owner's personal CV endpoint for employer access.
+- [x] **APP-01** Manage Applicants opens `/employer/internships/:id/applicants`. Show the internship title, status, deadline, total applications and a return link to My Internships.
+- [x] **APP-02** Show only this internship's applicants with name, date applied and status. Support name search, status filter, pagination and an empty state.
+- [x] **APP-03** Open applicant details in a side panel. Show submitted information and authorized CV access when available. Closing the panel preserves the current list position and filters.
+- [x] **APP-04** Allow valid application status changes. Persist the decision and update the list, dashboard counts and job seeker's application history. Reject invalid transitions without changing the previous status.
+- [x] **APP-05** Approved employers can continue reviewing after closure or expiry. Verify company ownership and that the application belongs to the requested internship on every read, update and CV request.
+- [x] **APP-06** Use the shared application API. Do not expose a job seeker's private profile or reuse the account owner's personal CV endpoint for employer access.
 
 ## 7. API and database agreement
 
@@ -218,6 +218,7 @@ Proposed Express routes share the prefix `/api/employer`. Reuse the existing aut
 | PATCH | `/internships/:id/:action` | Use `submit`, `withdraw`, `revise` or `close` as the final path segment |
 | GET | `/internships/:id/applicants` | List applicants for one internship |
 | GET | `/internships/:id/applicants/:applicationId` | Read a submitted application |
+| GET | `/internships/:id/applicants/:applicationId/cv` | Read the submitted PDF after checking ownership |
 | PATCH | `/internships/:id/applicants/:applicationId/status` | Record a hiring decision |
 
 - [x] **API-01** Test missing authentication (401), wrong role or missing company approval (403), absent or other-company resources (404), invalid inputs (400) and stale versions or invalid state transitions (409). Provide a useful message without disclosing another company's data.
@@ -241,7 +242,7 @@ Plan the whole module now. Pick one behavior, write a failing test, run it, impl
 
 ### Phase 5 internship API contract
 
-All paths below use the `/api/employer` prefix. A listing includes `version`, persisted `status`, computed `displayStatus` and permitted `actions`. Applicant actions await Phase 11.
+All paths below use the `/api/employer` prefix. A listing includes `version`, persisted `status`, computed `displayStatus` and permitted `actions`. Eligible listings include `applicantCount`.
 
 - `GET /internships?title=dev&status=DRAFT&page=1` returns `{ success, items, total, page, pageSize }`. Omit filters for all owned posts. APPROVED filters future deadlines and EXPIRED filters elapsed approved listings.
 - `POST /internships` creates a draft (201). `GET /internships/:id` reads it. `PUT /internships/:id` saves supplied draft fields with the displayed version. Each returns `{ success, internship }`.
@@ -282,7 +283,7 @@ Apply migration `20261219090000_company_audit_log` before deploying the updated 
 
 - **People 2, 3 and 5** — Discovery hides listings during deactivation. Apply the same rule to future application submissions (CO-10). Preserve the company name stored on approved listings as a snapshot.
 - **Person 5** — Admin approval and rejection must use the version displayed to the reviewer. Test the complete VER-04 sequence when the admin API is available.
-- **Person 3** — Confirm the supported decision transitions and which submitted CV the employer may access. Keep application-dependent checks pending until this contract exists.
+- **Person 3** maintains the shared application contract and decision transitions.
 
 ### Running the backend tests
 

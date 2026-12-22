@@ -16,6 +16,12 @@ export type Dashboard = {
   canCreateDraft: boolean;
   canSubmit: boolean;
   counts: Record<typeof metrics[number][0], number>;
+  applications?: {
+    total: number;
+    awaiting: number;
+    recent: { id: number; applicantName: string; status: string; createdAt: string;
+      internship: { id: number; title: string } }[];
+  };
   recent: { id: number; title: string; displayStatus: keyof typeof badges; createdAt: string }[];
 };
 
@@ -30,6 +36,34 @@ export default function EmployerDashboard({ data }: { data: Dashboard }) {
           </div>
         ))}
       </dl>
+
+      {data.applications && (
+        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6">
+            <h2 className="text-lg font-bold">Recent applications</h2>
+            <div className="flex flex-wrap gap-3 text-sm font-medium text-slate-600">
+              <span>{data.applications.total} total</span>
+              <span className="text-blue-700">{data.applications.awaiting} awaiting review</span>
+            </div>
+          </div>
+          {data.applications.recent.length === 0 && <p className="px-6 pb-5 text-sm text-slate-600">No applications yet.</p>}
+          <ul>
+            {data.applications.recent.map(item => (
+              <li key={item.id}>
+                <Link className="flex items-center gap-4 border-t border-slate-100 px-5 py-4 hover:bg-blue-50 sm:px-6"
+                  to={`/employer/internships/${item.internship.id}/applicants?application=${item.id}`}>
+                  <div className="min-w-0 flex-1 wrap-anywhere">
+                    <p className="font-semibold">{item.applicantName}</p>
+                    <p className="text-sm text-slate-600">{item.internship.title}</p>
+                  </div>
+                  <span className="text-sm text-slate-500">{new Date(item.createdAt).toLocaleDateString()}</span>
+                  <ChevronRight size={17} aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-5 sm:px-6">

@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -55,9 +55,11 @@ export default function ForgotPassword({
       await sendResetLink(normalizedEmail);
 
       setSent(true);
-    } catch {
+    } catch (error) {
       setError(
-        "Unable to send the reset link. Please try again."
+        error instanceof Error
+          ? error.message
+          : "Unable to send the reset link. Please try again."
       );
     } finally {
       setLoading(false);

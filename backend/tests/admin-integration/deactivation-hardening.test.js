@@ -1,10 +1,7 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
 const test = require("node:test");
 const { PDFDocument } = require("pdf-lib");
-const { resolveSnapshotPath } = require("../../src/services/cvSnapshot.service");
+const { readCvSnapshot } = require("../../src/services/cvSnapshot.service");
 const {
   app,
   request,
@@ -65,14 +62,6 @@ test("EMP-H2: deactivated employer is blocked from applicant HTTP access; owner 
   const admin = await createAdmin(ctx);
   const employer = await createEmployer(ctx, "APPROVED", "Access Co");
   const student = await createUser(ctx);
-  const originalUploads = process.env.UPLOAD_DIR;
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ih-cv-"));
-  process.env.UPLOAD_DIR = dir;
-  t.after(async () => {
-    if (originalUploads === undefined) delete process.env.UPLOAD_DIR;
-    else process.env.UPLOAD_DIR = originalUploads;
-    await fs.rm(dir, { recursive: true, force: true });
-  });
   const doc = await PDFDocument.create();
   doc.addPage().drawText("Synthetic CV");
   const pdf = Buffer.from(await doc.save());
@@ -130,7 +119,7 @@ test("EMP-H2: deactivated employer is blocked from applicant HTTP access; owner 
   await authed.get(`/api/applications/${appRow.id}`, student.token).expect(200);
   await download(`/api/applications/${appRow.id}/cv`, student.token);
   assert.deepEqual(await saved(), original);
-  assert.deepEqual(await fs.readFile(resolveSnapshotPath(original.cvStorageKey)), pdf);
+  assert.deepEqual(await readCvSnapshot(original.cvStorageKey), pdf);
 
   await authed.patch(`/api/admin/employers/${employer.id}/reactivate`, admin.token).send({ reason: "resume" }).expect(200);
   const listAfter = await authed.get(`/api/employer/internships/${internship.id}/applicants`, employer.token).expect(200);

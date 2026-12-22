@@ -18,16 +18,7 @@ const listing = {
   available: true,
 };
 
-const profileResponse = {
-  success: true,
-  profile: {
-    name: "Aung Aung",
-    email: "aung@example.test",
-    studentProfile: { university: "UCSY", major: "CS", skills: ["React"] },
-  },
-};
-
-function setupUser(cvUploaded: boolean) {
+function setupUser(cvUploaded: boolean, item = listing) {
   server.use(
     http.post(apiUrl + "/auth/restore", () =>
       HttpResponse.json({
@@ -36,8 +27,7 @@ function setupUser(cvUploaded: boolean) {
         user: { id: 7, role: "USER", name: "Aung Aung", email: "aung@example.test" },
       })
     ),
-    http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item: listing })),
-    http.get(apiUrl + "/profile", () => HttpResponse.json(profileResponse)),
+    http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item })),
     http.get(apiUrl + "/profile/cv/status", () =>
       HttpResponse.json({ success: true, uploaded: cvUploaded })
     ),
@@ -49,6 +39,17 @@ function setupUser(cvUploaded: boolean) {
   render(<App />);
   return userEvent.setup();
 }
+
+test("curated apply uses only the listing, even when internal application services are unavailable", async () => {
+  const curated = { ...listing, sourceUrl: "https://source.example.test", applicationLinkOrContact: "https://apply.example.test" };
+  setupUser(false, curated);
+  let internalRequests = 0;
+  const unavailable = () => { internalRequests++; return new HttpResponse(null, { status: 503 }); };
+  server.use(http.get(apiUrl + "/profile/cv/status", unavailable), http.get(apiUrl + "/applications", unavailable));
+  expect(await screen.findByRole("link", { name: "Apply externally" })).toHaveAttribute("href", curated.applicationLinkOrContact);
+  expect(internalRequests).toBe(0);
+  expect(screen.queryByRole("button", { name: /submit application/i })).toBeNull();
+});
 
 test("shows missing-CV prompt linking to profile CV editor and disables submit", async () => {
   setupUser(false);
@@ -92,7 +93,8 @@ test("requires confirmation, sends optional cover note, and navigates to applica
     )
   );
 
-  await screen.findByText(/submitted cv snapshot/i);
+  await screen.findByLabelText(/cover note/i);
+  expect(screen.queryByText(/submitted cv snapshot|profile snapshot/i)).not.toBeInTheDocument();
   const submitButton = screen.getByRole("button", { name: /submit application/i });
   expect(submitButton).toBeDisabled();
 
@@ -102,6 +104,7 @@ test("requires confirmation, sends optional cover note, and navigates to applica
   await user.click(submitButton);
 
   await screen.findByText("Application submitted successfully.");
+  await screen.findByRole("heading", { name: /submitted cv snapshot/i });
   // Wait for detail-page data load so the mocked GET /applications/55 resolves before test teardown.
   await screen.findByRole("button", { name: /download submitted cv/i });
   expect(submittedBody).toEqual({
@@ -122,7 +125,7 @@ test("handles 409 duplicate submission cleanly", async () => {
     )
   );
 
-  await screen.findByText(/submitted cv snapshot/i);
+  await screen.findByLabelText(/cover note/i);
   await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByRole("button", { name: /submit application/i }));
 

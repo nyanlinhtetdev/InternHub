@@ -31,7 +31,7 @@ test("DASH-02/03/05: isolate counts and the five newest posts, including expired
   assert.deepEqual(body.recent.map(row => row.displayStatus), ["REMOVED", "REJECTED", "EXPIRED", "PENDING", "DRAFT"]);
   assert.ok(body.recent.every(row => Number.isInteger(row.id)));
   assert.deepEqual(body.recent[4].actions, ["edit", "submit", "delete"]);
-  assert.doesNotMatch(JSON.stringify(body), /applicant|application/i);
+  assert.deepEqual(body.applications, { total: 0, awaiting: 0, recent: [] });
 });
 
 test("DASH-01/02/05: empty dashboard and current verification control submission and active count", async t => {

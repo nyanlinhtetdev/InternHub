@@ -13,7 +13,7 @@ const getProfile = async (userId) => {
       email: true,
       role: true,
       createdAt: true,
-      studentProfile: true,
+      studentProfile: { omit: { cvStorageKey: true } },
     },
   });
 };
@@ -27,7 +27,6 @@ const updateProfile = async (userId, data) => {
     major,
     bio,
     skills,
-    resumeUrl,
     profileImage,
   } = data;
 
@@ -37,7 +36,6 @@ const updateProfile = async (userId, data) => {
     major,
     bio,
     skills,
-    resumeUrl,
     profileImage,
   };
 
@@ -59,7 +57,7 @@ const updateProfile = async (userId, data) => {
       name: true,
       email: true,
       role: true,
-      studentProfile: true,
+      studentProfile: { omit: { cvStorageKey: true } },
     },
   });
 };
@@ -118,6 +116,10 @@ const changePassword = async (
     if (result.count !== 1) {
       return false;
     }
+
+    await tx.passwordResetToken.deleteMany({
+      where: { userId },
+    });
 
     // Revoke all existing sessions for this account
     await tx.session.updateMany({

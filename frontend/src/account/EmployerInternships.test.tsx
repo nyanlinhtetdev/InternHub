@@ -54,10 +54,11 @@ test('LIST-01/02: pagination and filters survive a detail visit and reset on sea
   await screen.findByText('No matching internships')
 })
 
-test('LIST-03 SUB-05 APP-06: state-specific actions, no applicant controls', async () => {
+test('LIST-03 SUB-05 APP-06: applicant controls appear only for eligible listings', async () => {
   server.use(http.get(api, () => list([
     draft, ...['PENDING', 'REJECTED', 'APPROVED', 'EXPIRED', 'CLOSED', 'REMOVED'].map((status, i) => ({
       ...post(status, [['withdraw'], ['revise'], ['close']][i] ?? []), title: 'Post ' + i, id: i + 1,
+      applicantCount: i >= 2 && i <= 4 ? 7 : undefined,
     })),
   ])))
   visit()
@@ -65,7 +66,9 @@ test('LIST-03 SUB-05 APP-06: state-specific actions, no applicant controls', asy
   expect(screen.queryByText(/^(Edit|Delete|Withdraw & Edit|Revise & Edit|Close)$/)).not.toBeInTheDocument()
   expect(link('Developer')).toHaveTextContent('Draft')
   expect(link('Post 0')).toHaveTextContent('Pending review')
-  expect(screen.queryByText(/applicant/i)).not.toBeInTheDocument()
+  expect(screen.getAllByRole('link', { name: /Manage applicants for/i })).toHaveLength(3)
+  expect(link('Manage applicants for Post 2')).toHaveAttribute('href', base + '/3/applicants')
+  expect(link('Manage applicants for Post 2')).toHaveTextContent('7')
 })
 
 test('deactivated employer sees applicant management unavailable on eligible listing', async () => {

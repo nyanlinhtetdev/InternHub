@@ -81,6 +81,7 @@ export type ApplicationsPageResponse = {
 };
 
 export type EmployerApplicantsPageResponse = {
+  applicantCount?: number;
   success: true;
   internship: ApplicationInternshipSummary;
   items: EmployerApplicantListItem[];

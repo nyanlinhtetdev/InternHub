@@ -335,6 +335,17 @@ export default function AccountForm({
               id="current"
             />
           )}
+          {login && (
+            <div className="text-right">
+              <Link
+                to="/forgot-password"
+                className="link text-sm"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          )}
+
           {(signup || change) && (
             <>
               <Password label={signup ? "Password" : "New password"} id="new" />

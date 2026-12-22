@@ -1,8 +1,9 @@
-﻿import SkillsInput from "./SkillsInput";
+﻿import CvPreview from "../components/CvPreview";
+import SkillsInput from "./SkillsInput";
 import { DiscoveryHeader } from "../pages/Discovery";
 import type { Session } from "./api";
 import { Fragment } from "react";
-import { Trash2, Download, LoaderCircle } from "lucide-react";
+import { FileText, Trash2, Download, LoaderCircle } from "lucide-react";
 import AccountFile from "./AccountFile";
 import { ApiError, request, uploadCV, downloadCV, deleteCV } from "./api";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +12,6 @@ import {
   GraduationCap,
   PenLine,
   KeyRound,
-  FileText,
   Mail,
   Phone,
 } from "lucide-react";
@@ -23,7 +23,6 @@ const labels = {
   bio: "About me",
   skills: "Skills",
 
-  resume: "External CV link (optional)",
 };
 type Fields = Record<keyof typeof labels, string> & { email: string };
 type Payload = {
@@ -37,7 +36,6 @@ type Payload = {
       bio?: string;
       skills?: string[];
       profileImage?: string;
-      resumeUrl?: string;
     } | null;
   };
 };
@@ -55,6 +53,7 @@ export default function Profile({
   const go = useNavigate();
   const [params] = useSearchParams();
   const section = params.get("section");
+  const showCv = !section || section === "cv";
   const visibleKeys = (
     Object.keys(labels) as (keyof typeof labels)[]
   ).filter((key) => {
@@ -64,12 +63,10 @@ export default function Profile({
       return key === "university" || key === "major";
     }
 
-    if (section === "cv") {
-      return key === "resume";
-    }
 
     return key === section;
   });
+  const [preview, setPreview] = useState(false);
   const [uploaded,setUploaded] = useState<boolean | null>(null);
   const [cvError,setCvError] = useState(false);
   const [retryCV,retry] = useState(0);
@@ -215,7 +212,6 @@ export default function Profile({
           bio: f?.bio || "",
           skills: f?.skills?.join(", ") || "",
 
-          resume: f?.resumeUrl || "",
         });
       })
       .catch((err) => {
@@ -225,7 +221,7 @@ export default function Profile({
       active = false;
     };
   }, [token, report]);
-  const selectedCV = visibleKeys.includes("resume") ? cvFile : null;
+  const selectedCV = showCv ? cvFile : null;
   const imageCV = selectedCV && selectedCV.type !== "application/pdf";
 
   if (!s) {
@@ -328,9 +324,6 @@ export default function Profile({
                 for (const key of visibleKeys) {
                   if (key === "skills") patch.skills = updated.skills.split(",").map(value => value.trim()).filter(Boolean);
 
-                  else if (key === "resume") {
-                    if (updated.resume !== s.resume) patch.resumeUrl = updated.resume;
-                  }
                   else patch[key] = updated[key];
                 }
                 const hasChanges = visibleKeys.some(key => updated[key] !== s[key]);
@@ -369,7 +362,6 @@ export default function Profile({
     university: "Education",
     bio: "About me",
     skills: "Skills",
-    resume: "CV",
   };
 
   const placeholders: Record<keyof typeof labels, string> = {
@@ -380,7 +372,6 @@ export default function Profile({
     bio: "Tell us about yourself and your career goals.",
     skills: "Add a skill",
 
-    resume: "https://example.com/cv.pdf",
   };
 
   const heading = !section ? headings[key] : undefined;
@@ -451,20 +442,8 @@ export default function Profile({
                       ? "tel"
                       : undefined
                 }
-                pattern={
-                  key === "name"
-                    ? ".*\\S.*"
-                    : key === "resume"
-                      ? "https?://.+"
-                      : undefined
-                }
-                type={
-                  key === "resume"
-                    ? "url"
-                    : key === "phone"
-                      ? "tel"
-                      : "text"
-                }
+                pattern={key === "name" ? ".*\\S.*" : undefined}
+                type={key === "phone" ? "tel" : "text"}
               />
             )}
 
@@ -475,12 +454,13 @@ export default function Profile({
     </Fragment>
   );
 })}
-{visibleKeys.includes("resume") && (
+            {showCv && (
               <div className="sm:col-span-2 min-w-0 space-y-2">
 
+                {!section && <h2 className="border-t border-slate-200 pt-5 text-lg font-bold">CV</h2>}
                 {cvStatus}
                 {uploaded && <p className="text-sm text-blue-700">
-                  A new upload will replace your current CV.
+                  A new upload replaces your profile CV. Submitted applications keep their original copy.
                 </p>}
                 <AccountFile kind="cv" file={cvFile} disabled={busy || uploaded === null}
                   onChange={file => { setCvFile(file); fail(""); }} />
@@ -590,6 +570,18 @@ export default function Profile({
               {cvStatus}
               {uploaded && (
                 <div className="flex flex-wrap gap-3">
+                  {preview && (
+                    <CvPreview title="Profile CV" name={s.name} token={token}
+                      path="/profile/cv" close={() => setPreview(false)} />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreview(true)}
+                    className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    <FileText size={17} aria-hidden />
+                    View CV
+                  </button>
 
                   <button
                     type="button"
@@ -651,8 +643,7 @@ export default function Profile({
                     id="delete-cv-description"
                     className="mt-3 text-sm leading-6 text-slate-500"
                   >
-                    Your uploaded CV will be permanently deleted.
-                    This action cannot be undone.
+                    This removes the CV from your profile. Employers can still access the copies you submitted with applications.
                   </p>
 
                   {deleteError && (
@@ -697,18 +688,7 @@ export default function Profile({
                   </div>
                 </div>
               </dialog>
-              {s.resume && <Link className="link block" to="/edit-profile?section=cv">Edit or replace CV</Link>}
-              {/^https?:\/\//i.test(s.resume) ? (
-                <a
-                  className="link flex gap-2"
-                  rel="noreferrer"
-                  target="_blank"
-                  href={s.resume}
-                >
-                  <FileText />
-                  View external CV
-                </a>
-              ) : uploaded !== null ? (
+              {uploaded !== null ? (
     <Link
       className="link"
       to="/edit-profile?section=cv"

@@ -1,4 +1,4 @@
-const { after, before } = require("node:test");
+const { after, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { configureTestEnvironment, DATABASE_NAME } = require("./database");
@@ -6,6 +6,10 @@ const { configureTestEnvironment, DATABASE_NAME } = require("./database");
 configureTestEnvironment();
 
 const request = require("supertest");
+// Isolated in-memory R2 mock: tests never contact a real bucket.
+const fake = require("../fakeR2");
+require("../../src/config/r2").send = fake.send;
+beforeEach(() => fake.objects.clear());
 const app = require("../../src/server");
 const prisma = require("../../src/config/prisma");
 const { registerUser } = require("../../src/services/auth.service");

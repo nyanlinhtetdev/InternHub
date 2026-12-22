@@ -1,19 +1,21 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const test = require("node:test");
+const { before, test } = require("node:test");
+const { PDFDocument } = require("pdf-lib");
 const {
   prisma, createContext, createUser, createEmployer, createAdmin, createInternship, authed,
 } = require("./harness");
-const {
-  getProfileCvDir, getProfileCvPath, getApplicationsCvDir, resolveSnapshotPath,
-} = require("../../src/services/cvSnapshot.service");
+const { readCvSnapshot } = require("../../src/services/cvSnapshot.service");
+const fake = require("../fakeR2");
 
 const bounded = { timeout: 20000 };
-const cv = Buffer.from("%PDF-1.4\nsynthetic application\n%%EOF");
+let cv;
+before(async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage().drawText("Synthetic application CV");
+  cv = Buffer.from(await doc.save());
+});
 
 async function fixture(t, status = "APPROVED", listingStatus = "APPROVED") {
   const ctx = createContext(t);
@@ -39,17 +41,7 @@ async function fixture(t, status = "APPROVED", listingStatus = "APPROVED") {
 
 async function applicant(t, f) {
   const student = await createUser(f.ctx);
-  const previous = process.env.UPLOAD_DIR;
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "p5-cv-"));
-  process.env.UPLOAD_DIR = dir;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.UPLOAD_DIR;
-    else process.env.UPLOAD_DIR = previous;
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  await fs.mkdir(getProfileCvDir());
-  await fs.mkdir(getApplicationsCvDir());
-  await fs.writeFile(getProfileCvPath(student.id), cv);
+  await authed.put("/api/profile/cv", student.token).type("application/pdf").send(cv).expect(200);
   return () => authed.post("/api/applications", student.token).send({ internshipId: f.listing.id });
 }
 
@@ -98,7 +90,7 @@ for (const action of ["deactivate", "reactivate"]) {
         const res = await f.transition(action).timeout(6000).expect(500);
         assert.deepEqual(res.body, { success: false, message: "Internal server error" });
         assert.deepEqual(await f.state(), before);
-        assert.deepEqual(await fs.readFile(resolveSnapshotPath(before.applications[0].cvStorageKey)), cv);
+        assert.deepEqual(await readCvSnapshot(before.applications[0].cvStorageKey), cv);
       });
     });
   }
@@ -260,8 +252,11 @@ for (const scenario of ["profile", "approve", "reject", "apply", "submit", "clos
         assert.equal(state.internship.version, listing.version + 1);
       } else assert.deepEqual(state.internship, listing);
       if (hasCv) {
-        assert.deepEqual(await fs.readdir(getApplicationsCvDir()), state.applications.map(a => a.cvStorageKey));
-        for (const row of state.applications) assert.deepEqual(await fs.readFile(resolveSnapshotPath(row.cvStorageKey)), cv);
+        assert.deepEqual(
+          [...fake.objects.keys()].filter(k => k.startsWith("applications/")).sort(),
+          state.applications.map(a => a.cvStorageKey).sort()
+        );
+        for (const row of state.applications) assert.deepEqual(await readCvSnapshot(row.cvStorageKey), cv);
       } else assert.deepEqual(state.applications, []);
     });
   }

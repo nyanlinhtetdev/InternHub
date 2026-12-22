@@ -6,6 +6,12 @@ import { server, unexpected } from './server'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 
+// jsdom lacks the native dialog methods used by CV previews.
+Object.assign(HTMLDialogElement.prototype, {
+  showModal(this: HTMLDialogElement) { this.open = true },
+  close(this: HTMLDialogElement) { this.open = false },
+})
+
 afterEach(() => {
   cleanup()
   server.resetHandlers()

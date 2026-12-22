@@ -1,67 +1,35 @@
 require("dotenv").config();
-
+const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { PDFDocument } = require("pdf-lib");
+const storage = require("../src/services/storage.service");
 
-const {
-  PutObjectCommand,
-  GetObjectCommand,
-  DeleteObjectCommand,
-} = require("@aws-sdk/client-s3");
-
-const r2 = require("../src/config/r2");
+async function pdf(label) {
+  const document = await PDFDocument.create();
+  document.addPage().drawText(label);
+  return Buffer.from(await document.save());
+}
 
 async function testR2() {
-  const bucket = process.env.R2_BUCKET_NAME;
-  const key = `tests/${randomUUID()}.txt`;
-  const content = "Hello from InternHub!";
-
-  let uploaded = false;
-
+  const prefix = "tests/" + randomUUID();
+  const profile = prefix + "/profile.pdf";
+  const snapshot = prefix + "/snapshot.pdf";
+  const first = await pdf("InternHub sample 1");
   try {
-    await r2.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: key,
-        Body: content,
-        ContentType: "text/plain",
-      })
-    );
-
-    uploaded = true;
-    console.log("Upload successful");
-
-    const response = await r2.send(
-      new GetObjectCommand({
-        Bucket: bucket,
-        Key: key,
-      })
-    );
-
-    const result = await response.Body.transformToString();
-
-    if (result !== content) {
-      throw new Error("Downloaded content does not match");
-    }
-
-    console.log("Download successful");
-    console.log("File content verified");
+    await storage.uploadPdf(profile, first);
+    await storage.copyFile(profile, snapshot);
+    await storage.uploadPdf(profile, await pdf("InternHub sample 2"));
+    assert.notDeepEqual(await storage.readFile(profile), first);
+    await storage.deleteFile(profile);
+    assert.deepEqual(await storage.readFile(snapshot), first);
+    console.log("Submitted PDF survived replacement and deletion.");
   } finally {
-    if (uploaded) {
-      await r2.send(
-        new DeleteObjectCommand({
-          Bucket: bucket,
-          Key: key,
-        })
-      );
-
-      console.log("Delete successful");
-    }
+    await Promise.all([profile, snapshot].map(storage.deleteFile));
   }
 }
 
-testR2()
-  .then(() => console.log("R2 connection verified"))
-  .catch((error) => {
-    console.error("R2 test failed:", error.name, error.message);
+testR2().then(() => console.log("R2 verified. Temporary files removed."))
+  .catch(error => {
+    console.error("R2 test failed", error.name, error.code);
     process.exitCode = 1;
   });

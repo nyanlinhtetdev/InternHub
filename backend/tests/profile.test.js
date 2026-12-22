@@ -9,20 +9,19 @@ const { once } = require("node:events");
 const root = fs.mkdtempSync(
   path.join(__dirname, "..", "node_modules", "cv-test-")
 );
-const originalUploads = process.env.UPLOAD_DIR;
 
 let server;
 let base;
 
 before(async () => {
-  process.env.UPLOAD_DIR = path.join(root, "isolated-uploads");
   const files = [
     "config/cookie",
     "config/password",
     "routes/profile.routes",
     "controllers/profile.controller",
     "services/profile.service",
-    "services/cvSnapshot.service",
+    "services/storage.service",
+    "services/profileCv.service",
     "middleware/role.middleware"
   ];
 
@@ -42,6 +41,13 @@ before(async () => {
   fs.writeFileSync(
     path.join(root, "src/config/prisma.js"),
     `
+    const profiles = new Map();
+    exports.$transaction = callback => callback(exports);
+    exports.$queryRaw = async () => [];
+    exports.studentProfile = {
+      findUnique: async ({where}) => profiles.get(where.userId),
+      upsert: async ({where,create}) => profiles.set(where.userId, create),
+    };
     exports.user = {
       findUnique: async ({where}) => ({
         id: where.id,
@@ -67,6 +73,7 @@ before(async () => {
     `
   );
 
+  fs.copyFileSync(path.join(__dirname, "fakeR2.js"), path.join(root, "src/config/r2.js"));
   const app = express();
 
   app.use(express.json());
@@ -85,8 +92,6 @@ before(async () => {
 });
 
 after(async () => {
-  if (originalUploads === undefined) delete process.env.UPLOAD_DIR;
-  else process.env.UPLOAD_DIR = originalUploads;
   if (server?.listening) {
     await new Promise(resolve => server.close(resolve));
   }
@@ -158,15 +163,6 @@ async function pdf(text) {
   doc.addPage().drawText(text);
   return Buffer.from(await doc.save());
 }
-
-test("Profile uploads use the configured application snapshot source", async () => {
-  const { getProfileCvPath } = require(path.join(root, "src/services/cvSnapshot.service.js"));
-  const file = await pdf("Isolated profile");
-  await call("USER-33", "PUT", "/cv", 200, file);
-  assert.deepEqual(fs.readFileSync(getProfileCvPath(33)), file);
-  await call("USER-33", "DELETE", "/cv", 200);
-  assert.equal(fs.existsSync(getProfileCvPath(33)), false);
-});
 
 test("Read own profile", async () => {
   const result = await call(A, "GET", "", 200);
