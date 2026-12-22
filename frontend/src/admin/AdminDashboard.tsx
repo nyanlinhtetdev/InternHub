@@ -266,7 +266,7 @@ export default function AdminDashboard({ token }: Props) {
         <div className="flex items-start gap-2">
           <BarChart3 size={16} className="mt-0.5 shrink-0" />
           <p>
-            Publication safety guard remains active: internship approval/publication and curated internship persistence stay blocked until Person 4 ownership/verification/provenance contract is integrated.
+            Curated listings and employer submissions require review before publication. Check the source, deadline and application instructions before approving.
           </p>
         </div>
       </div>

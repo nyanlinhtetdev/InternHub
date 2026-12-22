@@ -3,6 +3,8 @@ const {
   WORK_TYPES,
   PRIVATE_DRAFT_ACCESS_BLOCKED,
   evaluateEmployerApproval,
+  validateModerationRequest,
+  requestsFee,
 } = require("./adminInternshipPolicy");
 
 const VERIFICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED", "DEACTIVATED"];
@@ -27,12 +29,25 @@ const INTERNSHIP_SELECT = {
   description: true,
   requirements: true,
   sourceUrl: true,
+  applicationLinkOrContact: true,
+  curatedById: true,
   deadline: true,
   status: true,
   version: true,
   employerId: true,
   createdAt: true,
   updatedAt: true,
+};
+
+const REVIEW_SELECT = {
+  ...INTERNSHIP_SELECT,
+  curatedBy: { select: { role: true, isActive: true } },
+  employer: {
+    select: {
+      id: true, companyName: true, verificationStatus: true,
+      user: { select: { role: true, isActive: true } },
+    },
+  },
 };
 
 // Mirrors discovery.routes.js: null employerId keeps curated/legacy listings visible,
@@ -533,22 +548,13 @@ async function listInternships({ status } = {}) {
   const rows = await prisma.internship.findMany({
     where: status ? { status } : { status: { not: "DRAFT" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: {
-      ...INTERNSHIP_SELECT,
-      employer: {
-        select: {
-          id: true,
-          companyName: true,
-          verificationStatus: true,
-          user: { select: { role: true, isActive: true } },
-        },
-      },
-    },
+    select: REVIEW_SELECT,
   });
 
   const now = new Date();
   return rows.map(row => {
-    const { employer, ...listing } = row;
+    const { employer, curatedBy, ...listing } = row;
+    const approvalEligibility = publicationEligibility(row, row.version, now);
     return {
       ...listing,
       employer: employer ? {
@@ -558,33 +564,17 @@ async function listInternships({ status } = {}) {
         accountActive: employer.user?.isActive === true,
       } : null,
       // Preview this specific snapshot only. No moderation request is involved.
-      approvalEligibility: evaluateEmployerApproval(row, row.version, now),
-      publicationAvailable: false,
+      approvalEligibility,
+      publicationAvailable: approvalEligibility.eligible,
     };
   });
 }
 
-async function getInternshipById(id) {
-  const internship = await prisma.internship.findUnique({
-    where: { id },
-    select: INTERNSHIP_SELECT,
-  });
-  return internship?.status === "DRAFT" ? null : internship;
-}
-
-async function updateInternshipStatus(id, status) {
-  return prisma.internship.update({
-    where: { id },
-    data: { status },
-    select: INTERNSHIP_SELECT,
-  });
-}
-
 function isValidHttpUrl(value) {
-  if (typeof value !== "string" || !value.trim()) return false;
+  if (typeof value !== "string" || !/^https?:\/\/[^\s\\]+$/i.test(value.trim())) return false;
   try {
     const url = new URL(value.trim());
-    return url.protocol === "http:" || url.protocol === "https:";
+    return !url.username && !url.password;
   } catch {
     return false;
   }
@@ -641,11 +631,24 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
     "applicationLinkOrContact",
     "deadline",
   ];
+  const allowed = [...requiredStrings, "workType", "noExperienceRequired"];
+  if (Object.keys(payload).some(key => !allowed.includes(key))) {
+    return { ok: false, message: "Unexpected internship fields" };
+  }
 
   for (const field of requiredStrings) {
     if (typeof payload[field] !== "string" || !payload[field].trim()) {
       return { ok: false, message: `${field} is required` };
     }
+    if (payload[field].includes("\0") || payload[field].length > 10000) {
+      return { ok: false, message: `Invalid ${field}` };
+    }
+  }
+
+  if (requestsFee(payload)) return { ok: false, message: "Recruitment or application fees are not allowed" };
+  // Bound the combined UTF-8 size of the three indexed values.
+  if (Buffer.byteLength(normalizeText(payload.title) + normalizeText(payload.companyName) + payload.sourceUrl.trim()) > 2400) {
+    return { ok: false, message: "Shorten the title, company name or source URL" };
   }
 
   if (!WORK_TYPES.includes(payload.workType)) {
@@ -666,11 +669,12 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
   const applicationLinkOrContact = payload.applicationLinkOrContact.trim();
   const looksLikeUrlScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(applicationLinkOrContact);
   const isHttpUrl = isValidHttpUrl(applicationLinkOrContact);
-  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicationLinkOrContact);
-  const isPhone = /^\+?[0-9()[\]\-\s]{7,20}$/.test(applicationLinkOrContact);
+  const isEmail = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(applicationLinkOrContact);
+  const isPhone = /^\+?[0-9() -]{7,24}$/.test(applicationLinkOrContact) &&
+    /^\d{7,15}$/.test(applicationLinkOrContact.replace(/\D/g, ""));
   const isPlainContact =
     !looksLikeUrlScheme &&
-    (isEmail || isPhone || (/^[\p{L}\p{N}\s.,'()@+:-]{5,200}$/u.test(applicationLinkOrContact) && /[\p{L}\p{N}]/u.test(applicationLinkOrContact)));
+    (isEmail || isPhone || (/^[\p{L}\p{N} .,'()+-]{5,200}$/u.test(applicationLinkOrContact) && /\p{L}/u.test(applicationLinkOrContact)));
 
   if (looksLikeUrlScheme) {
     if (!isHttpUrl) {
@@ -689,7 +693,9 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
   }
 
   const deadline = new Date(payload.deadline);
-  if (Number.isNaN(deadline.getTime())) {
+  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(payload.deadline) ||
+      Number.isNaN(deadline.getTime()) ||
+      !new Date(payload.deadline.slice(0, 10)).toISOString().startsWith(payload.deadline.slice(0, 10))) {
     return { ok: false, message: "deadline must be a valid date" };
   }
   if (deadline <= now) {
@@ -723,47 +729,75 @@ function matchesCuratedDuplicate(data, item) {
   );
 }
 
-async function findDuplicateCuratedInternship(data) {
-  const candidates = await prisma.internship.findMany({
+async function findDuplicateCuratedInternship(data, db = prisma) {
+  const candidates = await db.internship.findMany({
     where: {
       sourceUrl: data.sourceUrl,
       status: { not: "DRAFT" },
     },
-    select: INTERNSHIP_SELECT,
+    select: { id: true, title: true, companyName: true, sourceUrl: true },
   });
 
   return candidates.find((item) => matchesCuratedDuplicate(data, item)) || null;
 }
 
-async function createCuratedInternship(payload, now = new Date(), deps = {}) {
+async function lockActiveAdmin(tx, adminId) {
+  const [actor] = await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${adminId}
+    AND role = 'ADMIN' AND "isActive" FOR SHARE`;
+  return Boolean(actor);
+}
+
+async function createCuratedInternship(payload, adminId) {
+  const now = new Date();
   const validation = validateCuratedInternshipPayload(payload, now);
   if (!validation.ok) {
     return { ok: false, code: "VALIDATION_ERROR", message: validation.message };
   }
 
-  const findDuplicate =
-    deps.findDuplicateCuratedInternship || findDuplicateCuratedInternship;
-  const duplicate = await findDuplicate(validation.data);
-  if (duplicate) {
-    return {
-      ok: false,
-      code: "DUPLICATE",
-      message: "A duplicate internship listing already exists",
-      internship: duplicate,
-    };
+  const duplicate = { ok: false, code: "DUPLICATE", message: "A duplicate internship listing already exists" };
+  try {
+    return await prisma.$transaction(async tx => {
+      if (!await lockActiveAdmin(tx, adminId)) return { ok: false, code: "FORBIDDEN" };
+      const data = validation.data;
+      // Serialize checks for this source even if JS and PostgreSQL normalize
+      // Unicode case/whitespace differently. The unique index also protects inserts.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.sourceUrl}, 0))`;
+      const match = await findDuplicateCuratedInternship(data, tx);
+      if (match) return { ...duplicate, internship: { id: match.id } };
+      if (data.deadline <= new Date()) return { ok: false, code: "VALIDATION_ERROR", message: "Deadline has passed" };
+      const internship = await tx.internship.create({
+        data: { ...data, curatedById: adminId, status: "PENDING" }, select: INTERNSHIP_SELECT,
+      });
+      await tx.moderationLog.create({ data: {
+        adminId, targetId: internship.id, targetType: "INTERNSHIP",
+        actionType: "CREATE_INTERNSHIP", newStatus: "PENDING",
+      } });
+      return { ok: true, internship };
+    });
+  } catch (error) {
+    if (error.code === "P2002" && error.meta?.modelName === "Internship") return duplicate;
+    if (["P2022", "P2021"].includes(error.code)) {
+      return { ok: false, code: "SCHEMA_BLOCKED", message: "Curated storage migration is required before creation." };
+    }
+    throw error;
   }
-
-  // Schema blocker: external application link/contact and curated ownership/provenance
-  // cannot be stored safely with the current Internship model. Do not invent fields.
-  return {
-    ok: false,
-    code: "SCHEMA_BLOCKED",
-    message:
-      "Curated internship cannot be stored safely with the current schema. Missing storable fields for application link/contact and ownership/provenance; shared schema contract required before creation.",
-  };
 }
 
-function evaluateInternshipModeration(internship, action, now = new Date()) {
+function publicationEligibility(row, version, now) {
+  if (row.curatedById == null) return evaluateEmployerApproval(row, version, now);
+  if (row.employerId !== null || row.curatedBy?.role !== "ADMIN" || !row.curatedBy.isActive ||
+      row.status !== "PENDING" || row.version !== version || !(row.deadline instanceof Date) ||
+      !Number.isFinite(row.deadline.getTime())) return { eligible: false, code: "PUBLICATION_BLOCKED" };
+  if (row.deadline <= now) return { eligible: false, code: "EXPIRED" };
+  const result = validateCuratedInternshipPayload({
+    title: row.title, companyName: row.companyName, location: row.location, workType: row.workType,
+    noExperienceRequired: row.noExperienceRequired, description: row.description, requirements: row.requirements,
+    sourceUrl: row.sourceUrl, applicationLinkOrContact: row.applicationLinkOrContact, deadline: row.deadline.toISOString(),
+  }, now);
+  return { eligible: result.ok, code: result.ok ? null : "POSTING_POLICY_VIOLATION" };
+}
+
+function evaluateInternshipModeration(internship, action, now = new Date(), review) {
   if (!internship) {
     return { ok: false, code: "NOT_FOUND" };
   }
@@ -796,13 +830,22 @@ function evaluateInternshipModeration(internship, action, now = new Date()) {
       };
     }
 
-    // Eligibility previews cannot authorize a write. Publication remains disabled.
-    return {
+    const blocked = {
       ok: false,
       code: "PUBLICATION_BLOCKED",
-      message: "Internship approval is not yet available.",
+      message: "Verified ownership and a current review are required for publication.",
       internship: { status: internship.status },
     };
+    const owner = review?.owner;
+    if (!owner || owner.employerId !== internship.employerId || owner.curatedById !== internship.curatedById ||
+        (owner.employerId == null && owner.curatedById == null)) return blocked;
+    if (!review.request.ok) return review.request;
+    if (review.request.version !== internship.version) return versionConflict();
+    const check = publicationEligibility(internship, review.request.version, now);
+    if (!check.eligible) {
+      return { ...blocked, code: check.code, message: "Listing no longer meets publication requirements." };
+    }
+    return { ok: true, nextStatus: "APPROVED" };
   }
 
   if (action === "REJECT") {
@@ -831,6 +874,19 @@ function evaluateInternshipModeration(internship, action, now = new Date()) {
     return { ok: true, nextStatus: "CLOSED" };
   }
 
+  if (action === "REMOVE") {
+    if (!["PENDING", "APPROVED", "REJECTED", "CLOSED"].includes(internship.status)) {
+      return {
+        ok: false,
+        code: "INVALID_TRANSITION",
+        message: "Only reviewable or published internships can be removed",
+        internship,
+      };
+    }
+
+    return { ok: true, nextStatus: "REMOVED" };
+  }
+
   return {
     ok: false,
     code: "INVALID_ACTION",
@@ -839,23 +895,47 @@ function evaluateInternshipModeration(internship, action, now = new Date()) {
   };
 }
 
-async function moderateInternship(id, action, options = {}) {
-  const { now = new Date(), adminId, reason = null } = options;
+function versionConflict() {
+  return { ok: false, code: "VERSION_CONFLICT", message: "The listing has changed. Review the new version." };
+}
 
+async function moderateInternship(id, action, { adminId, body }) {
+  const request = validateModerationRequest(body ?? {});
   return prisma.$transaction(async (tx) => {
+    // Lock in the same order as employer submission and application creation.
+    // A concurrent withdrawal/resubmission must be observed AFTER any lock wait.
+    let owner;
+    if (action === "APPROVE") {
+      [owner] = await tx.$queryRaw`SELECT "employerId", "curatedById" FROM "Internship" WHERE id = ${id}`;
+      if (owner?.employerId != null) {
+        await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE id = ${owner.employerId} FOR SHARE`;
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id =
+          (SELECT "userId" FROM "EmployerProfile" WHERE id = ${owner.employerId}) FOR SHARE`;
+      } else if (owner?.curatedById != null) {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${owner.curatedById} FOR SHARE`;
+      }
+      await tx.$queryRaw`SELECT id FROM "Internship" WHERE id = ${id} FOR UPDATE`;
+    }
     const internship = await tx.internship.findUnique({
       where: { id },
-      select: INTERNSHIP_SELECT,
+      select: action === "APPROVE" ? REVIEW_SELECT : INTERNSHIP_SELECT,
     });
-    const decision = evaluateInternshipModeration(internship, action, now);
-
-    if (!decision.ok || !decision.nextStatus) {
-      return decision;
+    const decision = evaluateInternshipModeration(internship, action, new Date(), { owner, request });
+    if (!decision.ok) return decision;
+    if (!request.ok) return request;
+    const { version, reason } = request;
+    if (internship.version !== version) return versionConflict();
+    if (action === "APPROVE" && !await lockActiveAdmin(tx, adminId)) {
+      return { ok: false, code: "FORBIDDEN", message: "Administrator access required" };
     }
 
     const updatedCount = await tx.internship.updateMany({
-      where: { id, status: internship.status },
-      data: { status: decision.nextStatus },
+      where: {
+        id, version, status: internship.status,
+        employerId: internship.employerId, curatedById: internship.curatedById,
+        ...(action === "APPROVE" ? { deadline: { gt: new Date() } } : {}),
+      },
+      data: { status: decision.nextStatus, version: { increment: 1 } },
     });
 
     if (updatedCount.count !== 1) {
@@ -881,6 +961,7 @@ async function moderateInternship(id, action, options = {}) {
     const actionTypeByAction = {
       REJECT: "REJECT_INTERNSHIP",
       CLOSE: "CLOSE_INTERNSHIP",
+      REMOVE: "REMOVE_INTERNSHIP",
       APPROVE: "APPROVE_INTERNSHIP",
     };
 

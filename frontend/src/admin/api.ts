@@ -62,18 +62,18 @@ export function formatAdminApiError(err: unknown, fallback: string): string {
 export function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
+    return /^https?:\/\/[^\s\\]+$/i.test(value) && !url.username && !url.password;
   } catch {
     return false;
   }
 }
 
 export function isEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  return /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(value.trim());
 }
 
 export function isPhone(value: string) {
-  return /^\+?[0-9()[\]\-\s]{7,20}$/.test(value.trim());
+  return /^\+?[0-9() -]{7,24}$/.test(value.trim()) && /^\d{7,15}$/.test(value.replace(/\D/g, ""));
 }
 
 // Never render arbitrary contact text as a URL.
@@ -200,6 +200,10 @@ export type AdminInternship = {
   status: InternshipStatus;
   version: number;
   employerId: number | null;
+  curatedById: number | null;
+  applicationLinkOrContact: string | null;
+  publicationAvailable?: boolean;
+  approvalEligibility?: { eligible: boolean; code: string | null };
   createdAt: string;
   updatedAt: string;
 };
@@ -214,30 +218,11 @@ export async function getInternships(token: string, status?: InternshipStatus) {
   );
 }
 
-export async function rejectInternship(token: string, id: number, reason?: string) {
+export async function moderateInternship(token: string, id: number, action: "approve" | "reject" | "close" | "remove", version: number, reason?: string) {
   return request<{ success: boolean; message: string; internship: AdminInternship }>(
-    `/admin/internships/${id}/reject`,
+    `/admin/internships/${id}/${action}`,
     "PATCH",
-    reason ? { reason } : {},
-    token
-  );
-}
-
-export async function closeInternship(token: string, id: number, reason?: string) {
-  return request<{ success: boolean; message: string; internship: AdminInternship }>(
-    `/admin/internships/${id}/close`,
-    "PATCH",
-    reason ? { reason } : {},
-    token
-  );
-}
-
-// Prepared for future Person 4 integration only. Do not enable in the UI yet.
-export async function approveInternship(token: string, id: number, reason?: string) {
-  return request<{ success: boolean; message: string; internship: AdminInternship }>(
-    `/admin/internships/${id}/approve`,
-    "PATCH",
-    reason ? { reason } : {},
+    { version, reason },
     token
   );
 }
@@ -262,8 +247,6 @@ export type CreateCuratedInternshipResponse = {
   internship?: AdminInternship;
 };
 
-// Prepared for when shared schema/ownership contract is confirmed.
-// Do not call while backend returns SCHEMA_BLOCKED for curated persistence.
 export async function createCuratedInternship(token: string, payload: CuratedInternshipInput) {
   return request<CreateCuratedInternshipResponse>(
     "/admin/internships",
@@ -356,6 +339,7 @@ export type ModerationActionType =
   | "APPROVE_INTERNSHIP"
   | "REJECT_INTERNSHIP"
   | "CLOSE_INTERNSHIP"
+  | "REMOVE_INTERNSHIP"
   | "CREATE_INTERNSHIP"
   | "RESOLVE_REPORT"
   | "DISMISS_REPORT";
@@ -371,6 +355,7 @@ export function moderationActionLabel(action: ModerationActionType) {
     APPROVE_INTERNSHIP: "Internship approved",
     REJECT_INTERNSHIP: "Internship rejected",
     CLOSE_INTERNSHIP: "Internship closed",
+    REMOVE_INTERNSHIP: "Internship removed",
     CREATE_INTERNSHIP: "Internship created",
     RESOLVE_REPORT: "Report resolved",
     DISMISS_REPORT: "Report dismissed",

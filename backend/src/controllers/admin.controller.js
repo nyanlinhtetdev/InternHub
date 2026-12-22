@@ -318,12 +318,9 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
       });
     }
 
-    const reasonResult = parseOptionalReason(req, res);
-    if (!reasonResult.ok) return;
-
     const result = await adminService.moderateInternship(id, action, {
       adminId: req.user.id,
-      reason: reasonResult.reason,
+      body: req.body,
     });
 
     if (!result.ok) {
@@ -334,7 +331,8 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
         });
       }
 
-      if (result.code === "EXPIRED" || result.code === "INVALID_TRANSITION") {
+      if (["EXPIRED", "INVALID_TRANSITION", "VERSION_CONFLICT", "EMPLOYER_NOT_APPROVED",
+        "EMPLOYER_INACTIVE", "POSTING_POLICY_VIOLATION", "INCOMPLETE_LISTING"].includes(result.code)) {
         return res.status(409).json({
           success: false,
           code: result.code,
@@ -351,7 +349,7 @@ const moderateInternship = (action, successMessage) => async (req, res) => {
         });
       }
 
-      if (result.code === adminService.PRIVATE_DRAFT_ACCESS_BLOCKED) {
+      if (result.code === adminService.PRIVATE_DRAFT_ACCESS_BLOCKED || result.code === "FORBIDDEN") {
         return res.status(403).json({
           success: false,
           code: result.code,
@@ -393,12 +391,19 @@ const closeInternship = moderateInternship(
   "CLOSE",
   "Internship closed successfully"
 );
+const removeInternship = moderateInternship(
+  "REMOVE",
+  "Internship removed successfully"
+);
 
 const createCuratedInternship = async (req, res) => {
   try {
-    const result = await adminService.createCuratedInternship(req.body);
+    const result = await adminService.createCuratedInternship(req.body, req.user.id);
 
     if (!result.ok) {
+      if (result.code === "FORBIDDEN") {
+        return res.status(403).json({ success: false, message: "Administrator access required" });
+      }
       if (result.code === "VALIDATION_ERROR") {
         return res.status(400).json({
           success: false,
@@ -696,6 +701,7 @@ module.exports = {
   approveInternship,
   rejectInternship,
   closeInternship,
+  removeInternship,
   createCuratedInternship,
   listReports,
   getReportById,

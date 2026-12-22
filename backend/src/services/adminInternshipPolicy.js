@@ -31,7 +31,7 @@ function validateRequiredReason(value) {
   return { ok: true, reason };
 }
 
-// Proposed contract. Existing clients still send reason-only requests.
+// Bind every decision to the version displayed to the reviewer.
 function validateModerationRequest(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.keys(body).some(key => key !== "version" && key !== "reason")) {
@@ -48,20 +48,31 @@ function blocked(code) {
   return { eligible: false, code };
 }
 
+// Structured fee fields are never accepted. Also flag explicit demands in
+// free text for manual correction; third-party terms still need human review.
+function requestsFee(row) {
+  const text = [row.title, row.companyName, row.description, row.requirements, row.location,
+    row.applicationLinkOrContact].join(" ").normalize("NFKC").replace(/\s+/g, " ")
+    .replace(/\bno (?:(?:application|recruitment|registration|processing|placement|training|interview) )?(?:fees?|payment|deposit)\b/gi, "");
+  return /\b(?:application|recruitment|registration|processing|placement|training|interview)[ -]fees?\b|\bpay(?:ment)? (?:\S+ ){0,3}to apply\b|\b(?:deposit|payment|fees?) (?:is )?required\b|\bfees?\s*[:=]\s*\S/i.test(text);
+}
+
 // Pure snapshot checks only. These results never grant permission to write.
 function evaluateReviewedTransition(row, action, reviewedVersion, now = new Date()) {
   if (!row) return blocked("NOT_FOUND");
   if (row.status === "DRAFT") return blocked(PRIVATE_DRAFT_ACCESS_BLOCKED);
-  if (!["APPROVE", "REJECT", "CLOSE"].includes(action)) return blocked("INVALID_ACTION");
-  const requiredStatus = action === "CLOSE" ? "APPROVED" : "PENDING";
-  if (row.status !== requiredStatus) return blocked("INVALID_TRANSITION");
+  if (!["APPROVE", "REJECT", "CLOSE", "REMOVE"].includes(action)) return blocked("INVALID_ACTION");
+  const requiredStatus = action === "CLOSE" ? "APPROVED" : action === "REMOVE" ? null : "PENDING";
+  if (requiredStatus && row.status !== requiredStatus) return blocked("INVALID_TRANSITION");
+  if (action === "REMOVE" && !["PENDING", "APPROVED", "REJECTED", "CLOSED"].includes(row.status)) return blocked("INVALID_TRANSITION");
   if (!positiveInt(reviewedVersion)) return blocked("INVALID_VERSION");
   if (reviewedVersion !== row.version) return blocked("VERSION_CONFLICT");
   if (action !== "APPROVE") return { eligible: true, code: null };
 
   const profile = row.employer;
   // Internship.employerId references the profile, not the account userId.
-  if (!positiveInt(row.employerId) || profile?.id !== row.employerId) {
+  if (!positiveInt(row.employerId) || profile?.id !== row.employerId ||
+      row.sourceUrl != null || row.curatedById != null || row.applicationLinkOrContact != null) {
     return blocked("PUBLICATION_BLOCKED");
   }
   if (profile.verificationStatus !== "APPROVED") return blocked("EMPLOYER_NOT_APPROVED");
@@ -72,7 +83,7 @@ function evaluateReviewedTransition(row, action, reviewedVersion, now = new Date
   if (text.some(value => typeof value !== "string" || !value.trim()) || !WORK_TYPES.includes(row.workType)) {
     return blocked("INCOMPLETE_LISTING");
   }
-  if (row.noExperienceRequired !== true) return blocked("POSTING_POLICY_VIOLATION");
+  if (row.noExperienceRequired !== true || requestsFee(row)) return blocked("POSTING_POLICY_VIOLATION");
   // Prisma returns Date instances. Reject malformed data rather than coercing it.
   if (!(row.deadline instanceof Date) || !Number.isFinite(row.deadline.getTime())) {
     return blocked("INCOMPLETE_LISTING");
@@ -92,6 +103,7 @@ module.exports = {
   validateReason,
   validateRequiredReason,
   validateModerationRequest,
+  requestsFee,
   evaluateReviewedTransition,
   evaluateEmployerApproval,
 };

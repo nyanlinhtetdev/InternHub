@@ -113,7 +113,13 @@ export function formatApplicationDate(value?: string | null): string {
 }
 
 export function safeHttpUrl(value?: string | null): string | undefined {
-  return value && /^https?:\/\//i.test(value) ? value : undefined;
+  if (!value || !/^https?:\/\/[^\s\\]+$/i.test(value)) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password) return value;
+  } catch {
+    return;
+  }
 }
 
 export function formatWorkType(value?: string | null): string {

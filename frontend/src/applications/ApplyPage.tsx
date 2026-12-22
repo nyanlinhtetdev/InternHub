@@ -13,11 +13,11 @@ import { ApiError, request, type Session } from "../account/api";
 import { DiscoveryHeader } from "../pages/Discovery";
 import { formatDeadline } from "../deadline";
 import StatusBadge from "./StatusBadge";
+import ApplyButton from "./ApplyButton";
 import {
   MAX_COVER_NOTE_LENGTH,
   findMyApplicationForInternship,
   formatWorkType,
-  safeHttpUrl,
   submitApplication,
   type ApplicationStatus,
 } from "./api";
@@ -30,6 +30,7 @@ type InternshipItem = {
   workType?: string | null;
   deadline?: string | null;
   sourceUrl?: string | null;
+  applicationLinkOrContact?: string | null;
   status: string;
   available: boolean;
 };
@@ -161,7 +162,6 @@ export default function ApplyPage({ session }: { session: Session }) {
     }
   }
 
-  const externalUrl = safeHttpUrl(item?.sourceUrl);
   const studentProfile = profile?.studentProfile ?? null;
 
   return (
@@ -224,21 +224,13 @@ export default function ApplyPage({ session }: { session: Session }) {
               </div>
             </section>
 
-            {externalUrl ? (
+            {item.sourceUrl != null || item.applicationLinkOrContact != null ? (
               <section className={panel + " space-y-4 p-6"}>
                 <h2 className="text-lg font-bold">External application</h2>
                 <p className="text-sm leading-6 text-slate-600">
-                  This internship accepts applications directly on its original website.
                   InternHub does not track external application statuses.
                 </p>
-                <a
-                  className={primaryButton}
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Apply at source <ArrowRight size={16} aria-hidden="true" />
-                </a>
+                <ApplyButton item={item} />
               </section>
             ) : existing ? (
               <section className={panel + " space-y-4 p-6"}>

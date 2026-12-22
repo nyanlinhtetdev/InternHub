@@ -21,6 +21,7 @@ router.post("/internships", adminController.createCuratedInternship);
 router.patch("/internships/:id/approve", adminController.approveInternship);
 router.patch("/internships/:id/reject", adminController.rejectInternship);
 router.patch("/internships/:id/close", adminController.closeInternship);
+router.patch("/internships/:id/remove", adminController.removeInternship);
 
 router.get("/reports", adminController.listReports);
 router.get("/reports/:id", adminController.getReportById);

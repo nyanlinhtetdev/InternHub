@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AdminDialog from "./AdminDialog";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { formatDeadline } from "../deadline";
 import {
   AlertCircle,
   BriefcaseBusiness,
@@ -13,20 +14,26 @@ import {
   X,
 } from "lucide-react";
 import {
-  closeInternship,
+  moderateInternship,
   formatAdminApiError,
-  formatAdminDate,
   getInternships,
   isDeadlineExpired,
   isSafeHttpUrl,
-  rejectInternship,
   type AdminInternship,
   type InternshipStatus,
 } from "./api";
 
 type Props = { token: string };
 type Filter = "ALL" | InternshipStatus;
-type Action = "reject" | "close";
+type Action = "approve" | "reject" | "close" | "remove";
+
+const blockedReasons: Record<string, string> = {
+  EMPLOYER_NOT_APPROVED: "Company approval required.",
+  EMPLOYER_INACTIVE: "Employer account inactive.",
+  INCOMPLETE_LISTING: "Incomplete listing.",
+  POSTING_POLICY_VIOLATION: "Check posting policy and application details.",
+  EXPIRED: "Deadline has passed.",
+};
 
 // DRAFT is recognized by the backend but has no approved admin access policy.
 // Do not offer a filter that would request private draft contents.
@@ -71,12 +78,15 @@ function SourceLink({ url }: { url: string | null | undefined }) {
 }
 
 export default function AdminInternships({ token }: Props) {
+  const { state } = useLocation();
   const [filter, setFilter] = useState<Filter>("PENDING");
   const [items, setItems] = useState<AdminInternship[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(
+    Number.isInteger(state?.created) ? { type: "success", text: `Internship #${state.created} saved for review.` } : null
+  );
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ internship: AdminInternship; action: Action } | null>(null);
   const [reason, setReason] = useState("");
@@ -128,18 +138,16 @@ export default function AdminInternships({ token }: Props) {
     setBusyKey(key);
     setNotice(null);
     try {
-      const res = action === "reject"
-        ? await rejectInternship(token, internship.id, reason.trim() || undefined)
-        : await closeInternship(token, internship.id, reason.trim() || undefined);
-      setNotice({ type: "success", text: res.message || (action === "reject" ? "Internship rejected." : "Internship closed.") });
+      const res = await moderateInternship(token, internship.id, action, internship.version, reason.trim() || undefined);
+      setNotice({ type: "success", text: res.message || "Internship updated." });
       setConfirm(null);
       setReason("");
       refresh();
     } catch (err: unknown) {
       const status = (err as { status?: number }).status;
       const message = formatAdminApiError(err, "Unable to update internship.");
-      if (status === 409) {
-        setNotice({ type: "error", text: `Conflict or invalid transition: ${message} Refreshing list.` });
+      if (status === 409 || status === 403 || status === 404) {
+        setNotice({ type: "error", text: `${message} Refreshing list.` });
         setConfirm(null);
         refresh();
       } else {
@@ -157,7 +165,7 @@ export default function AdminInternships({ token }: Props) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Internship Moderation</h2>
-          <p className="mt-1 text-sm text-slate-600">Review submitted internships. Reject pending listings or close approved listings.</p>
+          <p className="mt-1 text-sm text-slate-600">Approve eligible listings to publish them, reject submissions or close published listings.</p>
         </div>
         <Link
           to="/admin/internships/new"
@@ -171,13 +179,13 @@ export default function AdminInternships({ token }: Props) {
         <div className="flex items-start gap-2">
           <AlertCircle size={16} className="mt-0.5 shrink-0" />
           <p>
-            Approval is temporarily unavailable. Publication remains blocked until Person 4 ownership/verification/provenance contract is integrated. Expired and closed listings are preserved; records are never physically deleted here.
+            Verify ownership, deadlines and application instructions. Reject listings that charge applicants a fee.
           </p>
         </div>
       </div>
 
       {notice && !confirm ? (
-        <div className={`rounded-2xl border p-4 text-sm ${notice.type === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>
+        <div role={notice.type === "success" ? "status" : "alert"} className={`rounded-2xl border p-4 text-sm ${notice.type === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>
           {notice.text}
         </div>
       ) : null}
@@ -187,7 +195,8 @@ export default function AdminInternships({ token }: Props) {
           <button
             key={f}
             type="button"
-            onClick={() => { setFilter(f); setLoading(true); setError(null); setNotice(null); }}
+            aria-pressed={filter === f}
+            onClick={() => { setFilter(f); refresh(); setNotice(null); }}
             className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
           >
             {f === "ALL" ? "All" : f}
@@ -223,6 +232,9 @@ export default function AdminInternships({ token }: Props) {
         <div className="space-y-4">
           {visibleInternships.map((internship) => {
             const expired = isDeadlineExpired(internship.deadline);
+            const canPublish = internship.status === "PENDING" && internship.publicationAvailable === true &&
+              internship.approvalEligibility?.eligible === true && Number.isInteger(internship.version) &&
+              internship.version > 0 && Number.isFinite(Date.parse(internship.deadline ?? "")) && !expired;
             return (
               <article key={internship.id} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -250,13 +262,19 @@ export default function AdminInternships({ token }: Props) {
                         <dt className="text-slate-500">Deadline</dt>
                         <dd className={`font-medium ${expired ? "text-red-700" : "text-slate-900"}`}>
                           <CalendarClock size={13} className="mr-1 inline" />
-                          {formatAdminDate(internship.deadline)}{expired ? " (expired)" : ""}
+                          {internship.deadline && Number.isFinite(Date.parse(internship.deadline)) ? formatDeadline(internship.deadline) : "—"}{expired ? " (expired)" : ""}
                         </dd>
                       </div>
                       <div className="sm:col-span-2">
                         <dt className="text-slate-500">Original source URL</dt>
                         <dd className="font-medium text-slate-900"><SourceLink url={internship.sourceUrl} /></dd>
                       </div>
+                      {internship.applicationLinkOrContact && (
+                        <div className="sm:col-span-2">
+                          <dt className="text-slate-500">Application link or contact</dt>
+                          <dd><SourceLink url={internship.applicationLinkOrContact} /></dd>
+                        </div>
+                      )}
                       <div className="sm:col-span-2">
                         <dt className="text-slate-500">Description</dt>
                         <dd className="whitespace-pre-wrap text-slate-800">{internship.description?.trim() || <span className="text-slate-400">Not provided</span>}</dd>
@@ -271,7 +289,7 @@ export default function AdminInternships({ token }: Props) {
                       </div>
                       <div>
                         <dt className="text-slate-500">Ownership</dt>
-                        <dd className="font-medium text-slate-900">{ownershipLabel(internship.employerId)}</dd>
+                        <dd className="font-medium text-slate-900">{internship.curatedById ? `Curated by admin #${internship.curatedById}` : ownershipLabel(internship.employerId)}</dd>
                       </div>
                     </dl>
                   </div>
@@ -293,14 +311,26 @@ export default function AdminInternships({ token }: Props) {
                     >
                       <CheckCircle2 size={16} /> Close
                     </button>
-                    <button
-                      type="button"
-                      disabled
-                      title="Approval is blocked until Person 4 ownership/verification/provenance integration"
-                      className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-700 opacity-60"
-                    >
-                      <CheckCircle2 size={16} /> Approve unavailable
-                    </button>
+                    {internship.status !== "REMOVED" && internship.status !== "DRAFT" && (
+                      <button
+                        type="button"
+                        disabled={busyKey !== null || !Number.isInteger(internship.version) || (internship.version as number) <= 0}
+                        onClick={() => openConfirm(internship, "remove")}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <ShieldX size={16} /> Remove
+                      </button>
+                    )}
+                    {internship.status === "PENDING" && <>
+                      <button type="button" disabled={!canPublish || busyKey !== null}
+                        onClick={() => openConfirm(internship, "approve")}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+                        <CheckCircle2 size={16} /> Approve & publish
+                      </button>
+                      {!canPublish && <p className="max-w-48 text-sm text-amber-900">
+                        {expired ? "Deadline has passed." : blockedReasons[internship.approvalEligibility?.code ?? ""] ?? "Verified ownership required."}
+                      </p>}
+                    </>}
                   </div>
                 </div>
               </article>
@@ -315,10 +345,10 @@ export default function AdminInternships({ token }: Props) {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-lg font-semibold text-slate-900">
-                  {confirm.action === "reject" ? "Reject internship?" : "Close internship?"}
+                  {confirm.action === "approve" ? "Publish this internship to students?" : confirm.action === "reject" ? "Reject internship?" : confirm.action === "close" ? "Close internship?" : "Remove internship listing?"}
                 </h3>
                 <p className="mt-1 text-sm text-slate-600">
-                  {confirm.internship.title} · {confirm.internship.companyName}
+                  {confirm.internship.title} · {confirm.internship.companyName} · {versionLabel(confirm.internship.version)}
                 </p>
               </div>
               <button type="button" onClick={() => !busyKey && setConfirm(null)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
@@ -335,7 +365,7 @@ export default function AdminInternships({ token }: Props) {
                 rows={4}
                 className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 placeholder="Add a reason for the moderation log (optional)"
-                disabled={busyKey !== null}
+                readOnly={busyKey !== null}
               />
             </label>
             <p className="mt-2 text-xs text-slate-500">This action is recorded in the moderation log. Internship ID {confirm.internship.id} is used as the target.</p>
@@ -347,9 +377,9 @@ export default function AdminInternships({ token }: Props) {
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() => void submitAction()}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${confirm.action === "reject" ? "bg-red-600 hover:bg-red-700" : "bg-slate-700 hover:bg-slate-800"}`}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${confirm.action === "reject" || confirm.action === "remove" ? "bg-red-600 hover:bg-red-700" : "bg-slate-700 hover:bg-slate-800"}`}
               >
-                {busyKey !== null ? "Saving..." : confirm.action === "reject" ? "Confirm rejection" : "Confirm closing"}
+                {busyKey !== null ? "Saving..." : confirm.action === "approve" ? "Confirm publication" : confirm.action === "reject" ? "Confirm rejection" : confirm.action === "close" ? "Confirm closing" : "Confirm removal"}
               </button>
             </div>
           </div>
