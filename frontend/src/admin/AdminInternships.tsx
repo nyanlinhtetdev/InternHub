@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AdminDialog from "./AdminDialog";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -175,7 +176,7 @@ export default function AdminInternships({ token }: Props) {
         </div>
       </div>
 
-      {notice ? (
+      {notice && !confirm ? (
         <div className={`rounded-2xl border p-4 text-sm ${notice.type === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>
           {notice.text}
         </div>
@@ -309,7 +310,7 @@ export default function AdminInternships({ token }: Props) {
       )}
 
       {confirm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Confirm internship moderation">
+        <AdminDialog label="Confirm internship moderation" busy={busyKey !== null} onDismiss={() => setConfirm(null)}>
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -324,6 +325,7 @@ export default function AdminInternships({ token }: Props) {
                 <X size={18} />
               </button>
             </div>
+            {notice?.type === "error" && <p role="alert" className="mt-3 text-sm text-red-700">{notice.text}</p>}
             <label className="mt-4 block">
               <span className="text-sm font-medium text-slate-700">Moderation reason (optional)</span>
               <textarea
@@ -351,7 +353,7 @@ export default function AdminInternships({ token }: Props) {
               </button>
             </div>
           </div>
-        </div>
+        </AdminDialog>
       ) : null}
     </div>
   );

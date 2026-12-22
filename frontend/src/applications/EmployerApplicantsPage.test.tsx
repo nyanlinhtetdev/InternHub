@@ -60,6 +60,29 @@ beforeEach(() => {
   );
 });
 
+test.each(["detail", "cv", "decision"])("403 on %s clears prior applicant information and controls", async operation => {
+  const endpoint = apiUrl + "/employer/internships/12/applicants";
+  const denied = () => HttpResponse.json({ success: false, message: "private server details" }, { status: 403 });
+  server.use(
+    http.get(endpoint, () => HttpResponse.json({ success: true, internship, items: [submittedApp], total: 1, page: 1, pageSize: 10 })),
+    http.get(endpoint + "/101", () => operation === "detail" ? denied() :
+      HttpResponse.json({ success: true, internship, application: submittedApp })),
+    http.get(endpoint + "/101/cv", denied),
+    http.patch(endpoint + "/101/status", denied),
+  );
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/employer/internships/12/applicants");
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: /aung aung/i }));
+  if (operation === "cv") await user.click(await screen.findByRole("button", { name: "Download CV" }));
+  if (operation === "decision") {
+    await user.click(await screen.findByRole("button", { name: /select applicant/i }));
+    await user.click(screen.getByRole("button", { name: /confirm selected/i }));
+  }
+  expect(await screen.findByRole("alert")).toHaveTextContent("Applicant access is restricted");
+  expect(screen.queryByText(/private server details|aung aung|Download CV|Select applicant/i)).toBeNull();
+});
+
 test("supports search/status filtering, renders university & skills, and requires confirmation for SUBMITTED decisions only", async () => {
   let lastQuery = "";
   let patchedBody: unknown = null;

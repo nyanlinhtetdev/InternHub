@@ -62,6 +62,18 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
 
+  // A company may lose approval after the list or detail has loaded.
+  function accessRevoked(err: unknown) {
+    if (!(err instanceof ApiError) || err.status !== 403) return false;
+    setListData(null);
+    setSelectedId(null);
+    setDetail(null);
+    setPendingDecision(null);
+    setErrorStatus(403);
+    setError("Applicant access is restricted. Check your company verification status.");
+    return true;
+  }
+
   useEffect(() => {
     let live = true;
     async function loadList() {
@@ -78,10 +90,10 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         );
         if (live) setListData(result);
       } catch (err) {
-        if (!live) return;
+        if (!live || accessRevoked(err)) return;
         setListData(null);
         setErrorStatus(err instanceof ApiError ? err.status : null);
-        setError(err instanceof Error ? err.message : "Unable to load applicants.");
+        setError(err instanceof ApiError && err.status === 404 ? "Internship not found." : "Unable to load applicants.");
       } finally {
         if (live) setLoading(false);
       }
@@ -120,7 +132,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         );
         if (live) setDetail(result.application);
       } catch (err) {
-        if (!live) return;
+        if (!live || accessRevoked(err)) return;
         setDetail(null);
         setDetailError(err instanceof Error ? err.message : "Unable to load applicant details.");
       } finally {
@@ -189,6 +201,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
       );
       setPendingDecision(null);
     } catch (err) {
+      if (accessRevoked(err)) return;
       setDecisionError(
         err instanceof Error ? err.message : "Unable to update application status."
       );
@@ -209,6 +222,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         detail.cvOriginalName || "CV.pdf"
       );
     } catch (err) {
+      if (accessRevoked(err)) return;
       setDownloadError(err instanceof Error ? err.message : "Unable to download CV.");
     } finally {
       setDownloading(false);

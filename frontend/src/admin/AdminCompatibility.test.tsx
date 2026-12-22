@@ -68,7 +68,7 @@ test('ADM-COMPAT-01: dashboard displays DRAFT and DEACTIVATED counts separately'
   await at('/admin')
 })
 
-test('ADM-COMPAT-02: DEACTIVATED employers can be filtered but not reactivated', async () => {
+test('ADM-COMPAT-02: DEACTIVATED employers can be filtered and only explicitly reactivated', async () => {
   const requestedStatuses: Array<string | null> = []
   const deactivated = {
     id: 9,
@@ -107,9 +107,9 @@ test('ADM-COMPAT-02: DEACTIVATED employers can be filtered but not reactivated',
   await user.click(await screen.findByRole('button', { name: 'DEACTIVATED' }))
   await screen.findByText('Deactivated Co')
   expect(requestedStatuses).toContain('DEACTIVATED')
-  expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
-  expect(screen.getByText(/Reactivation requires a dedicated workflow/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reactivate' })).toBeEnabled()
   await at('/admin/employers')
 })
 
@@ -174,15 +174,16 @@ test('CO-09: history loads on demand, handles error, retry and empty state for d
     : HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })))
   const user = visitEmployers()
   await user.click(await screen.findByRole('button', { name: 'DEACTIVATED' }))
-  await screen.findByText(/Reactivation requires/)
+  await screen.findByRole('button', { name: 'Reactivate' })
+  expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'View History' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load company history.')
   expect(screen.queryByText(/private server details/)).not.toBeInTheDocument()
   fail = false
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   await screen.findByText('No changes recorded.')
-  expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Reactivate' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: 'PENDING' }))
   await screen.findByRole('button', { name: 'View History' })
   expect(screen.queryByText('No changes recorded.')).not.toBeInTheDocument()

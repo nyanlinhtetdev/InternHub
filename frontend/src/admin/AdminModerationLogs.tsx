@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import AdminDialog from "./AdminDialog";
 import { AlertCircle, Eye, RefreshCw, ScrollText, X } from "lucide-react";
 import {
   formatAdminApiError,
   formatAdminDate,
   getModerationLogs,
+  moderationActionLabel as actionLabel,
   type AdminModerationLog,
   type ModerationActionType,
   type ModerationTargetType,
@@ -17,6 +19,8 @@ const ACTION_FILTERS: ActionFilter[] = [
   "ALL",
   "APPROVE_EMPLOYER",
   "REJECT_EMPLOYER",
+  "DEACTIVATE_EMPLOYER",
+  "REACTIVATE_EMPLOYER",
   "APPROVE_INTERNSHIP",
   "REJECT_INTERNSHIP",
   "CLOSE_INTERNSHIP",
@@ -28,11 +32,9 @@ const ACTION_FILTERS: ActionFilter[] = [
 const TARGET_FILTERS: TargetFilter[] = ["ALL", "EMPLOYER", "INTERNSHIP", "REPORT"];
 const PAGE_SIZE = 10;
 
-function actionLabel(action: ModerationActionType) {
-  return action.replaceAll("_", " ");
-}
-
 function actionClass(action: ModerationActionType) {
+  if (action === "DEACTIVATE_EMPLOYER") return "bg-violet-50 text-violet-700 border-violet-200";
+  if (action === "REACTIVATE_EMPLOYER") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (action.startsWith("APPROVE") || action === "RESOLVE_REPORT") {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
   }
@@ -237,7 +239,7 @@ export default function AdminModerationLogs({ token }: Props) {
       </div>
 
       {selected ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Moderation log details">
+        <AdminDialog label="Moderation log details" onDismiss={() => setSelected(null)}>
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -270,7 +272,7 @@ export default function AdminModerationLogs({ token }: Props) {
               ) : null}
             </div>
           </div>
-        </div>
+        </AdminDialog>
       ) : null}
     </div>
   );

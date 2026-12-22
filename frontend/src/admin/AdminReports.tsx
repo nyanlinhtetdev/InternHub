@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AdminDialog from "./AdminDialog";
 import {
   AlertCircle,
   CheckCircle2,
@@ -357,7 +358,7 @@ export default function AdminReports({ token }: Props) {
       </div>
 
       {detailId !== null ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Report details">
+        <AdminDialog label="Report details" onDismiss={closeDetail}>
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -406,11 +407,11 @@ export default function AdminReports({ token }: Props) {
               </div>
             ) : null}
           </div>
-        </div>
+        </AdminDialog>
       ) : null}
 
       {resolveTarget ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Resolve report">
+        <AdminDialog label="Resolve report" busy={resolvingId !== null} onDismiss={() => { setResolveTarget(null); setResolveError(null); }}>
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -435,7 +436,7 @@ export default function AdminReports({ token }: Props) {
               />
             </label>
             <div className="mt-1 flex items-center justify-between text-xs">
-              <span className={resolveError ? "text-red-600" : "text-slate-500"}>{resolveError || "Required. Max 1000 characters."}</span>
+              <span role={resolveError ? "alert" : undefined} className={resolveError ? "text-red-600" : "text-slate-500"}>{resolveError || "Required. Max 1000 characters."}</span>
               <span className="text-slate-400">{resolutionNote.trim().length}/1000</span>
             </div>
 
@@ -448,7 +449,7 @@ export default function AdminReports({ token }: Props) {
               </button>
             </div>
           </div>
-        </div>
+        </AdminDialog>
       ) : null}
     </div>
   );

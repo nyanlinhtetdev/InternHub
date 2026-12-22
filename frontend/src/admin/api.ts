@@ -139,8 +139,15 @@ export function getCompanyHistory(token: string, userId: number, page: number) {
   );
 }
 
+export type EmployerVerificationActionResponse = {
+  success: boolean;
+  message: string;
+  employer: AdminEmployer;
+  changed: boolean;
+};
+
 export async function approveEmployer(token: string, userId: number, reason?: string) {
-  return request<{ success: boolean; message: string; employer: AdminEmployer; changed?: boolean }>(
+  return request<EmployerVerificationActionResponse>(
     `/admin/employers/${userId}/approve`,
     "PATCH",
     reason ? { reason } : {},
@@ -149,10 +156,28 @@ export async function approveEmployer(token: string, userId: number, reason?: st
 }
 
 export async function rejectEmployer(token: string, userId: number, reason?: string) {
-  return request<{ success: boolean; message: string; employer: AdminEmployer; changed?: boolean }>(
+  return request<EmployerVerificationActionResponse>(
     `/admin/employers/${userId}/reject`,
     "PATCH",
     reason ? { reason } : {},
+    token
+  );
+}
+
+export async function deactivateEmployer(token: string, userId: number, reason: string) {
+  return request<EmployerVerificationActionResponse>(
+    `/admin/employers/${userId}/deactivate`,
+    "PATCH",
+    { reason },
+    token
+  );
+}
+
+export async function reactivateEmployer(token: string, userId: number, reason: string) {
+  return request<EmployerVerificationActionResponse>(
+    `/admin/employers/${userId}/reactivate`,
+    "PATCH",
+    { reason },
     token
   );
 }
@@ -326,6 +351,8 @@ export async function resolveReport(token: string, id: number, resolutionNote: s
 export type ModerationActionType =
   | "APPROVE_EMPLOYER"
   | "REJECT_EMPLOYER"
+  | "DEACTIVATE_EMPLOYER"
+  | "REACTIVATE_EMPLOYER"
   | "APPROVE_INTERNSHIP"
   | "REJECT_INTERNSHIP"
   | "CLOSE_INTERNSHIP"
@@ -334,6 +361,22 @@ export type ModerationActionType =
   | "DISMISS_REPORT";
 
 export type ModerationTargetType = "EMPLOYER" | "INTERNSHIP" | "REPORT";
+
+export function moderationActionLabel(action: ModerationActionType) {
+  const labels: Record<ModerationActionType, string> = {
+    APPROVE_EMPLOYER: "Employer approved",
+    REJECT_EMPLOYER: "Employer rejected",
+    DEACTIVATE_EMPLOYER: "Employer deactivated",
+    REACTIVATE_EMPLOYER: "Employer reactivated",
+    APPROVE_INTERNSHIP: "Internship approved",
+    REJECT_INTERNSHIP: "Internship rejected",
+    CLOSE_INTERNSHIP: "Internship closed",
+    CREATE_INTERNSHIP: "Internship created",
+    RESOLVE_REPORT: "Report resolved",
+    DISMISS_REPORT: "Report dismissed",
+  };
+  return labels[action] ?? "Unknown action";
+}
 
 export type ModerationLogAdmin = {
   id: number;

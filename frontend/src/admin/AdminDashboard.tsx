@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, BarChart3, Briefcase, Flag, RefreshCw, ScrollText, Shield, Users } from "lucide-react";
-import { formatAdminApiError, formatAdminDate, getDashboardStats, getModerationLogs, type AdminModerationLog, type DashboardStats, type InternshipStatus, type VerificationStatus } from "./api";
+import { formatAdminApiError, formatAdminDate, getDashboardStats, getModerationLogs, moderationActionLabel, type AdminModerationLog, type DashboardStats, type InternshipStatus, type VerificationStatus } from "./api";
 
 type Props = { token: string };
 
@@ -72,10 +72,6 @@ type LogsState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; items: AdminModerationLog[] };
-
-function actionLabel(action: string) {
-  return action.replaceAll("_", " ");
-}
 
 export default function AdminDashboard({ token }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -253,7 +249,7 @@ export default function AdminDashboard({ token }: Props) {
               <li key={log.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">
-                    {actionLabel(log.actionType)} <span className="text-slate-500">· {log.targetType} #{log.targetId}</span>
+                    {moderationActionLabel(log.actionType)} <span className="text-slate-500">· {log.targetType} #{log.targetId}</span>
                   </p>
                   <p className="text-xs text-slate-500">
                     {log.admin?.name?.trim() || "Unknown admin"} · {formatAdminDate(log.createdAt)}

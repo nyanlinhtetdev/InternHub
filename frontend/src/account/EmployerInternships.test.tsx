@@ -25,9 +25,12 @@ const button = (name: string) => screen.getByRole('button', { name })
 const link = (name: string) => screen.getByRole('link', { name })
 
 beforeEach(() => {
-  server.use(http.post(apiUrl + '/auth/restore', () => HttpResponse.json({
-    success: true, token, user: { role: 'EMPLOYER', name: 'Owner', email: 'owner@example.test' },
-  })))
+  server.use(
+    http.post(apiUrl + '/auth/restore', () => HttpResponse.json({
+      success: true, token, user: { role: 'EMPLOYER', name: 'Owner', email: 'owner@example.test' },
+    })),
+    http.get(apiUrl + '/employer/profile', () => HttpResponse.json({ success: true, profile: { verificationStatus: 'APPROVED' } })),
+  )
 })
 
 test('LIST-01/02: pagination and filters survive a detail visit and reset on search', async () => {
@@ -63,6 +66,45 @@ test('LIST-03 SUB-05 APP-06: state-specific actions, no applicant controls', asy
   expect(link('Developer')).toHaveTextContent('Draft')
   expect(link('Post 0')).toHaveTextContent('Pending review')
   expect(screen.queryByText(/applicant/i)).not.toBeInTheDocument()
+})
+
+test('deactivated employer sees applicant management unavailable on eligible listing', async () => {
+  server.use(
+    http.get(api + '/12', () => detail(post('APPROVED', ['close']))),
+    http.get(apiUrl + '/employer/profile', () => HttpResponse.json({ success: true, profile: { verificationStatus: 'DEACTIVATED' } })),
+  )
+  visit('/12')
+  await screen.findByRole('heading', { name: 'Developer' })
+  expect(await screen.findByText('Applicant management is unavailable while your company is deactivated.')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Manage Applicants' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+  server.use(http.get(apiUrl + '/employer/profile', () => HttpResponse.json({ success: true, profile: { verificationStatus: 'APPROVED' } })))
+  fireEvent(window, new Event('focus'))
+  expect(await screen.findByRole('link', { name: 'Manage Applicants' })).toHaveAttribute('href', base + '/12/applicants')
+  expect(button('Close')).toBeEnabled()
+})
+
+test('failed profile check fails closed, then retry restores verified controls', async () => {
+  server.use(
+    http.get(api + '/12', () => detail(post('APPROVED', ['close']))),
+    http.get(apiUrl + '/employer/profile', () => HttpResponse.error(), { once: true }),
+  )
+  const user = visit('/12')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to verify recruitment access')
+  expect(screen.queryByText('Manage Applicants')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+  await user.click(button('Retry'))
+  expect(await screen.findByRole('link', { name: 'Manage Applicants' })).toBeVisible()
+})
+
+test('direct applicant URL handles forbidden access without disclosing server text or signing out', async () => {
+  server.use(http.get(api + '/12/applicants', () =>
+    HttpResponse.json({ success: false, message: 'private server details' }, { status: 403 })))
+  visit('/12/applicants')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Applicant access is restricted')
+  expect(screen.queryByText(/private server details|Download CV/)).toBeNull()
+  expect(link('Back to My Internships')).toHaveAttribute('href', base)
+  expect(link('Company Profile')).toBeInTheDocument()
 })
 
 test('APP-06: direct applicant URL loads applicant management for the internship', async () => {
@@ -215,7 +257,7 @@ test('DFT-02 SUB-05: direct edit of approved post stays locked', async () => {
   visit('/12/edit')
   await screen.findByText(/cannot be edited/i)
   expect(screen.queryByText('Save as Draft')).not.toBeInTheDocument()
-  expect(button('Close')).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible()
 })
 
 test('DFT-02 CLS-03: an old deadline can be corrected and saved as a draft', async () => {

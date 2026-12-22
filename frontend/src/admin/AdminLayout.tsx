@@ -85,7 +85,7 @@ export default function AdminLayout({ adminName, onSignOut }: Props) {
           </p>
         </aside>
 
-        <main className="min-w-0">
+        <main className="min-w-0 wrap-anywhere [&_dd]:wrap-anywhere">
           <Outlet />
         </main>
       </div>
