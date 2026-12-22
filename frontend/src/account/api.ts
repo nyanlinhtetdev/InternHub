@@ -49,6 +49,14 @@ export function onSessionChange(fn: (session: Session | null) => void) {
   return () => { if (listener === fn) listener = undefined; };
 }
 
+// Test-only isolation hook: clears in-memory session cache between tests.
+export function resetAccountStateForTests() {
+  active = null;
+  revision++;
+  startup = undefined;
+  listener = undefined;
+}
+
 function clear(current: Active) {
   if (current !== active) return;
   active = null;

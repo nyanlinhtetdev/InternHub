@@ -21,6 +21,15 @@ function createContext(t) {
   const state = { users: [], internships: [] };
   t.after(async () => {
     await prisma.$transaction([
+      prisma.application.deleteMany({
+        where: {
+          OR: [
+            { userId: { in: state.users } },
+            { internshipId: { in: state.internships } },
+            { decidedById: { in: state.users } },
+          ],
+        },
+      }),
       prisma.report.deleteMany({
         where: {
           OR: [

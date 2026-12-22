@@ -102,6 +102,8 @@ test("requires confirmation, sends optional cover note, and navigates to applica
   await user.click(submitButton);
 
   await screen.findByText("Application submitted successfully.");
+  // Wait for detail-page data load so the mocked GET /applications/55 resolves before test teardown.
+  await screen.findByRole("button", { name: /download submitted cv/i });
   expect(submittedBody).toEqual({
     internshipId: 12,
     coverNote: "Looking forward to joining.",
