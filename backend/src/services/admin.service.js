@@ -267,6 +267,8 @@ async function setEmployerVerification({
   reason,
 }) {
   return prisma.$transaction(async (tx) => {
+    // Lock employer profile row to serialize with profile edits and employer-gated actions.
+    await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE "userId" = ${userId} FOR UPDATE`;
     const existing = await tx.employerProfile.findUnique({
       where: { userId },
       select: {
@@ -290,6 +292,19 @@ async function setEmployerVerification({
         code: DEACTIVATED_TRANSITION_BLOCKED,
         message:
           "Deactivated employers cannot be reactivated or changed through ordinary approve/reject actions.",
+      };
+    }
+
+    // Approved employers must be explicitly deactivated; ordinary rejection is not a bypass.
+    if (
+      existing.verificationStatus === "APPROVED" &&
+      verificationStatus === "REJECTED"
+    ) {
+      return {
+        ok: false,
+        code: "DEACTIVATION_REQUIRED",
+        message:
+          "Approved employers must be deactivated explicitly. Use the deactivation action instead of rejection.",
       };
     }
 
@@ -357,6 +372,157 @@ async function setEmployerVerification({
     });
 
     return { ok: true, employer, changed: true };
+  });
+}
+
+const EMPLOYER_VERIFICATION_TRANSITIONS = {
+  deactivate: {
+    from: "APPROVED",
+    to: "DEACTIVATED",
+    actionType: "DEACTIVATE_EMPLOYER",
+    successMessage: "Employer deactivated successfully",
+    blockedCode: "DEACTIVATION_NOT_ALLOWED",
+    blockedMessage:
+      "Only an APPROVED employer can be deactivated through this endpoint.",
+  },
+  reactivate: {
+    from: "DEACTIVATED",
+    to: "APPROVED",
+    actionType: "REACTIVATE_EMPLOYER",
+    successMessage: "Employer reactivated successfully",
+    blockedCode: "REACTIVATION_NOT_ALLOWED",
+    blockedMessage:
+      "Only a DEACTIVATED employer can be reactivated through this endpoint.",
+  },
+};
+
+async function transitionEmployerVerification({
+  userId,
+  action,
+  adminId,
+  reason,
+}) {
+  const config = EMPLOYER_VERIFICATION_TRANSITIONS[action];
+  if (!config) {
+    return { ok: false, code: "INVALID_ACTION" };
+  }
+
+  return prisma.$transaction(async (tx) => {
+    // Lock employer profile row to serialize with profile edits and employer-gated actions.
+    await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE "userId" = ${userId} FOR UPDATE`;
+    const existing = await tx.employerProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        userId: true,
+        verificationStatus: true,
+      },
+    });
+
+    if (!existing) {
+      return { ok: false, code: "NOT_FOUND" };
+    }
+
+    // Idempotent no-op: repeated identical request does not create audit/moderation logs.
+    if (existing.verificationStatus === config.to) {
+      const employer = await tx.employerProfile.findUnique({
+        where: { userId },
+        select: EMPLOYER_SELECT,
+      });
+      return { ok: true, employer, changed: false };
+    }
+
+    if (existing.verificationStatus !== config.from) {
+      return {
+        ok: false,
+        code: config.blockedCode,
+        message: config.blockedMessage,
+        employer: await tx.employerProfile.findUnique({
+          where: { userId },
+          select: EMPLOYER_SELECT,
+        }),
+      };
+    }
+
+    // Concurrency-safe conditional update: only one concurrent request wins.
+    const updatedCount = await tx.employerProfile.updateMany({
+      where: { userId, verificationStatus: config.from },
+      data: { verificationStatus: config.to },
+    });
+
+    if (updatedCount.count !== 1) {
+      const current = await tx.employerProfile.findUnique({
+        where: { userId },
+        select: EMPLOYER_SELECT,
+      });
+
+      if (!current) {
+        return { ok: false, code: "NOT_FOUND" };
+      }
+
+      // Concurrent winner may have already completed the same transition.
+      if (current.verificationStatus === config.to) {
+        return { ok: true, employer: current, changed: false };
+      }
+
+      return {
+        ok: false,
+        code: "CONFLICT",
+        message:
+          "Employer verification status changed concurrently. Please refresh and retry.",
+        employer: current,
+      };
+    }
+
+    await tx.companyAuditLog.create({
+      data: {
+        employerId: existing.id,
+        actorId: adminId,
+        changes: {
+          verificationStatus: {
+            from: config.from,
+            to: config.to,
+          },
+        },
+      },
+    });
+
+    await tx.moderationLog.create({
+      data: {
+        adminId,
+        actionType: config.actionType,
+        targetType: "EMPLOYER",
+        targetId: userId, // employer account userId (existing convention)
+        previousStatus: config.from,
+        newStatus: config.to,
+        reason,
+      },
+    });
+
+    const employer = await tx.employerProfile.findUnique({
+      where: { userId },
+      select: EMPLOYER_SELECT,
+    });
+
+    return { ok: true, employer, changed: true };
+  });
+}
+
+async function deactivateEmployer({ userId, adminId, reason }) {
+  return transitionEmployerVerification({
+    userId,
+    action: "deactivate",
+    adminId,
+    reason,
+  });
+}
+
+async function reactivateEmployer({ userId, adminId, reason }) {
+  return transitionEmployerVerification({
+    userId,
+    action: "reactivate",
+    adminId,
+    reason,
   });
 }
 
@@ -744,6 +910,8 @@ module.exports = {
   listEmployers,
   listCompanyHistory,
   setEmployerVerification,
+  deactivateEmployer,
+  reactivateEmployer,
   listInternships,
   evaluateInternshipModeration,
   moderateInternship,

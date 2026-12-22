@@ -577,3 +577,105 @@ for (const [name, handler] of [
     }
   });
 }
+
+
+test("EMP-RB-01: deactivate rolls back when CompanyAuditLog create fails", async () => {
+  const adminService = require("../src/services/admin.service");
+  const realPrisma = require("../src/config/prisma");
+  const original = realPrisma.$transaction;
+  const calls = { statusUpdate: 0, moderationCreate: 0 };
+  realPrisma.$transaction = async (fn) => {
+    const tx = {
+      $queryRaw: async () => [{ id: 10 }],
+      employerProfile: {
+        findUnique: async () => ({ id: 10, userId: 99, verificationStatus: "APPROVED" }),
+        updateMany: async () => { calls.statusUpdate++; return { count: 1 }; },
+      },
+      companyAuditLog: { create: async () => { throw new Error("AUDIT_FAIL"); } },
+      moderationLog: { create: async () => { calls.moderationCreate++; return { id: 1 }; } },
+    };
+    return fn(tx);
+  };
+  try {
+    await assert.rejects(() => adminService.deactivateEmployer({ userId: 99, adminId: 1, reason: "x" }), /AUDIT_FAIL/);
+    assert.equal(calls.statusUpdate, 1);
+    assert.equal(calls.moderationCreate, 0);
+  } finally {
+    realPrisma.$transaction = original;
+  }
+});
+
+test("EMP-RB-02: deactivate rolls back when ModerationLog create fails", async () => {
+  const adminService = require("../src/services/admin.service");
+  const realPrisma = require("../src/config/prisma");
+  const original = realPrisma.$transaction;
+  const calls = { auditCreate: 0 };
+  realPrisma.$transaction = async (fn) => {
+    const tx = {
+      $queryRaw: async () => [{ id: 10 }],
+      employerProfile: {
+        findUnique: async () => ({ id: 10, userId: 99, verificationStatus: "APPROVED" }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      companyAuditLog: { create: async () => { calls.auditCreate++; return { id: 1 }; } },
+      moderationLog: { create: async () => { throw new Error("MODLOG_FAIL"); } },
+    };
+    return fn(tx);
+  };
+  try {
+    await assert.rejects(() => adminService.deactivateEmployer({ userId: 99, adminId: 1, reason: "x" }), /MODLOG_FAIL/);
+    assert.equal(calls.auditCreate, 1);
+  } finally {
+    realPrisma.$transaction = original;
+  }
+});
+
+test("EMP-RB-03: reactivate rolls back when CompanyAuditLog create fails", async () => {
+  const adminService = require("../src/services/admin.service");
+  const realPrisma = require("../src/config/prisma");
+  const original = realPrisma.$transaction;
+  const calls = { moderationCreate: 0 };
+  realPrisma.$transaction = async (fn) => {
+    const tx = {
+      $queryRaw: async () => [{ id: 10 }],
+      employerProfile: {
+        findUnique: async () => ({ id: 10, userId: 99, verificationStatus: "DEACTIVATED" }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      companyAuditLog: { create: async () => { throw new Error("AUDIT_FAIL"); } },
+      moderationLog: { create: async () => { calls.moderationCreate++; return { id: 1 }; } },
+    };
+    return fn(tx);
+  };
+  try {
+    await assert.rejects(() => adminService.reactivateEmployer({ userId: 99, adminId: 1, reason: "x" }), /AUDIT_FAIL/);
+    assert.equal(calls.moderationCreate, 0);
+  } finally {
+    realPrisma.$transaction = original;
+  }
+});
+
+test("EMP-RB-04: reactivate rolls back when ModerationLog create fails", async () => {
+  const adminService = require("../src/services/admin.service");
+  const realPrisma = require("../src/config/prisma");
+  const original = realPrisma.$transaction;
+  const calls = { auditCreate: 0 };
+  realPrisma.$transaction = async (fn) => {
+    const tx = {
+      $queryRaw: async () => [{ id: 10 }],
+      employerProfile: {
+        findUnique: async () => ({ id: 10, userId: 99, verificationStatus: "DEACTIVATED" }),
+        updateMany: async () => ({ count: 1 }),
+      },
+      companyAuditLog: { create: async () => { calls.auditCreate++; return { id: 1 }; } },
+      moderationLog: { create: async () => { throw new Error("MODLOG_FAIL"); } },
+    };
+    return fn(tx);
+  };
+  try {
+    await assert.rejects(() => adminService.reactivateEmployer({ userId: 99, adminId: 1, reason: "x" }), /MODLOG_FAIL/);
+    assert.equal(calls.auditCreate, 1);
+  } finally {
+    realPrisma.$transaction = original;
+  }
+});

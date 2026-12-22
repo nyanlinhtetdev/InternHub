@@ -17,6 +17,20 @@ function validateReason(value) {
   return { ok: true, reason: reason || null };
 }
 
+function validateRequiredReason(value) {
+  if (value == null || (typeof value === "string" && value.trim() === "")) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Reason is required" };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Reason must be a string" };
+  }
+  const reason = value.trim();
+  if (reason.length > 1000) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Reason must be 1000 characters or less" };
+  }
+  return { ok: true, reason };
+}
+
 // Proposed contract. Existing clients still send reason-only requests.
 function validateModerationRequest(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
@@ -76,6 +90,7 @@ module.exports = {
   WORK_TYPES,
   PRIVATE_DRAFT_ACCESS_BLOCKED,
   validateReason,
+  validateRequiredReason,
   validateModerationRequest,
   evaluateReviewedTransition,
   evaluateEmployerApproval,

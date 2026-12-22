@@ -424,6 +424,16 @@ async function findOwnedInternship(db, employerId, internshipId) {
   return internship;
 }
 
+async function requireApprovedEmployer(employerId) {
+  const owner = await prisma.employerProfile.findUnique({
+    where: { id: employerId },
+    select: { verificationStatus: true },
+  });
+  if (!owner || owner.verificationStatus !== "APPROVED") {
+    throw new ApplicationError(403, "Your company is not approved.");
+  }
+}
+
 async function listInternshipApplicants(employerId, rawInternshipId, query = {}) {
   const internshipId = parseParamId(rawInternshipId, "internship ID");
   const status = parseStatusFilter(query.status);
@@ -434,6 +444,7 @@ async function listInternshipApplicants(employerId, rawInternshipId, query = {})
     throw new ApplicationError(400, "Invalid search query.");
   }
 
+  await requireApprovedEmployer(employerId);
   const trimmedSearch = search.trim();
   const internship = await findOwnedInternship(prisma, employerId, internshipId);
 
@@ -479,6 +490,7 @@ async function listInternshipApplicants(employerId, rawInternshipId, query = {})
 async function getInternshipApplicant(employerId, rawInternshipId, rawApplicationId) {
   const internshipId = parseParamId(rawInternshipId, "internship ID");
   const applicationId = parseParamId(rawApplicationId, "application ID");
+  await requireApprovedEmployer(employerId);
   const internship = await findOwnedInternship(prisma, employerId, internshipId);
 
   const row = await prisma.application.findFirst({
@@ -578,6 +590,7 @@ async function updateApplicationStatus(employerId, actorUserId, rawInternshipId,
 async function getInternshipApplicantCv(employerId, rawInternshipId, rawApplicationId) {
   const internshipId = parseParamId(rawInternshipId, "internship ID");
   const applicationId = parseParamId(rawApplicationId, "application ID");
+  await requireApprovedEmployer(employerId);
   const internship = await findOwnedInternship(prisma, employerId, internshipId);
 
   const row = await prisma.application.findFirst({

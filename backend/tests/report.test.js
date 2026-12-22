@@ -35,6 +35,7 @@ const prismaMock = {
     updateMany: async () => ({ count: 0 }),
   },
   moderationLog: { create: async () => null, findMany: async () => [], count: async () => 0 },
+  $queryRaw: async () => [],
   $transaction: async (arg) => {
     if (typeof arg === "function") return arg(prismaMock);
     return Promise.all(arg);
@@ -67,6 +68,7 @@ beforeEach(() => {
   prismaMock.moderationLog.create = async () => null;
   prismaMock.moderationLog.findMany = async () => [];
   prismaMock.moderationLog.count = async () => 0;
+  prismaMock.$queryRaw = async () => [];
   prismaMock.$transaction = async (arg) => {
     if (typeof arg === "function") return arg(prismaMock);
     return Promise.all(arg);
@@ -613,6 +615,7 @@ test("Employer verification concurrent conflict returns 409 (not misleading 200)
     updateMany: async () => ({ count: 0 }),
   };
   prismaMock.moderationLog.create = async () => { throw new Error("should not log"); };
+  prismaMock.$queryRaw = async () => [{ id: 9 }];
   prismaMock.$transaction = async (fn) => fn(prismaMock);
 
   const req = { user: { id: 1, role: "ADMIN" }, params: { userId: "42" }, body: {} };
@@ -920,6 +923,7 @@ test("Ordinary employer approve/reject cannot reactivate a DEACTIVATED employer"
       logCalled = true;
       return { id: 1 };
     };
+    prismaMock.$queryRaw = async () => [{ id: 9 }];
     prismaMock.$transaction = async (fn) => fn(prismaMock);
 
     const res = createResponse();

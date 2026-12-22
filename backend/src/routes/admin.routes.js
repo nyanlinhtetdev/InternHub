@@ -13,6 +13,8 @@ router.get("/employers", adminController.listEmployers);
 router.get("/employers/:userId/history", adminController.listCompanyHistory);
 router.patch("/employers/:userId/approve", adminController.approveEmployer);
 router.patch("/employers/:userId/reject", adminController.rejectEmployer);
+router.patch("/employers/:userId/deactivate", adminController.deactivateEmployer);
+router.patch("/employers/:userId/reactivate", adminController.reactivateEmployer);
 
 router.get("/internships", adminController.listInternships);
 router.post("/internships", adminController.createCuratedInternship);

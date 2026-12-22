@@ -42,6 +42,14 @@ function createContext(t) {
       prisma.moderationLog.deleteMany({
         where: { adminId: { in: state.users } },
       }),
+      prisma.companyAuditLog.deleteMany({
+        where: {
+          OR: [
+            { actorId: { in: state.users } },
+            { employer: { userId: { in: state.users } } },
+          ],
+        },
+      }),
       prisma.internship.deleteMany({
         where: { id: { in: state.internships } },
       }),

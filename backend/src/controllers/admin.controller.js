@@ -1,5 +1,5 @@
 const adminService = require("../services/admin.service");
-const { validateReason } = require("../services/adminInternshipPolicy");
+const { validateReason, validateRequiredReason } = require("../services/adminInternshipPolicy");
 const reportService = require("../services/report.service");
 const moderationLogService = require("../services/moderationLog.service");
 
@@ -152,6 +152,14 @@ const setEmployerVerificationHandler = (verificationStatus, successMessage) => a
         });
       }
 
+      if (result.code === "DEACTIVATION_REQUIRED") {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: result.message,
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "Unable to update employer verification",
@@ -184,6 +192,78 @@ const approveEmployer = setEmployerVerificationHandler(
 const rejectEmployer = setEmployerVerificationHandler(
   "REJECTED",
   "Employer rejected successfully"
+);
+
+function parseRequiredReason(req, res) {
+  const result = validateRequiredReason(req.body?.reason);
+  if (!result.ok) res.status(400).json({ success: false, message: result.message, code: result.code });
+  return result;
+}
+
+const transitionEmployerVerificationHandler = (action, successMessage) => async (req, res) => {
+  try {
+    const userId = parseUserId(req);
+    if (!userId) {
+      return res.status(400).json({ success: false, message: "Invalid employer user ID" });
+    }
+
+    const reasonResult = parseRequiredReason(req, res);
+    if (!reasonResult.ok) return;
+
+    const result =
+      action === "deactivate"
+        ? await adminService.deactivateEmployer({ userId, adminId: req.user.id, reason: reasonResult.reason })
+        : await adminService.reactivateEmployer({ userId, adminId: req.user.id, reason: reasonResult.reason });
+
+    if (!result.ok) {
+      if (result.code === "NOT_FOUND") {
+        return res.status(404).json({ success: false, message: "Employer profile not found" });
+      }
+      if (result.code === "CONFLICT") {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: result.message,
+          employer: result.employer,
+        });
+      }
+      if (result.code === "DEACTIVATION_NOT_ALLOWED" || result.code === "REACTIVATION_NOT_ALLOWED") {
+        return res.status(409).json({
+          success: false,
+          code: result.code,
+          message: result.message,
+          employer: result.employer,
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        code: result.code,
+        message: result.message || "Unable to update employer verification",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: result.changed ? successMessage : (action === "deactivate"
+        ? "Employer is already deactivated"
+        : "Employer is already approved"),
+      employer: result.employer,
+      changed: result.changed,
+    });
+  } catch (error) {
+    console.error(`Admin ${action} employer error:`, error.name);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+const deactivateEmployer = transitionEmployerVerificationHandler(
+  "deactivate",
+  "Employer deactivated successfully"
+);
+
+const reactivateEmployer = transitionEmployerVerificationHandler(
+  "reactivate",
+  "Employer reactivated successfully"
 );
 
 const listInternships = async (req, res) => {
@@ -610,6 +690,8 @@ module.exports = {
   listCompanyHistory,
   approveEmployer,
   rejectEmployer,
+  deactivateEmployer,
+  reactivateEmployer,
   listInternships,
   approveInternship,
   rejectInternship,
