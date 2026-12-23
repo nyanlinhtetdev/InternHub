@@ -63,6 +63,8 @@ jobs:
 
       - name: Generate Prisma Client
         working-directory: backend
+        env:
+          DATABASE_URL : postgresql://postgres:ci_test_password@localhost:5432/internhub_test?schema=public
         run: npx prisma generate
 
       - name: Upload frontend artifact
