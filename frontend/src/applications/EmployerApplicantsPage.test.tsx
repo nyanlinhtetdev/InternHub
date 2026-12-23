@@ -57,6 +57,12 @@ beforeEach(() => {
         token,
         user: { id: 3, role: "EMPLOYER", name: "Owner", email: "owner@example.test" },
       })
+    ),
+    http.get(apiUrl + "/employer/profile", () =>
+      HttpResponse.json({
+        success: true,
+        employer: { id: 3, companyName: "Acme Myanmar", verificationStatus: "VERIFIED" },
+      })
     )
   );
 });
