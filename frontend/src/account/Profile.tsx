@@ -266,7 +266,7 @@ export default function Profile({
               <LoaderCircle
                 size={38}
                 aria-hidden="true"
-                className="mx-auto animate-spin text-blue-600"
+                className="mx-auto animate-spin text-cyan-700"
               />
 
               <h1 className="mt-5 text-2xl font-bold text-slate-900">
@@ -288,7 +288,7 @@ export default function Profile({
     <>
       <DiscoveryHeader session={session} />
       <main className="mx-auto max-w-5xl px-5 py-9 wrap-break-word">
-        <p className="text-blue-600 font-semibold text-xs tracking-widest">
+        <p className="text-cyan-700 font-semibold text-xs tracking-widest">
           MY ACCOUNT
         </p>
         <h1 className="text-3xl font-bold mt-2 mb-6">
@@ -459,7 +459,7 @@ export default function Profile({
 
                 {!section && <h2 className="border-t border-slate-200 pt-5 text-lg font-bold">CV</h2>}
                 {cvStatus}
-                {uploaded && <p className="text-sm text-blue-700">
+                {uploaded && <p className="text-sm text-cyan-700">
                   A new upload replaces your profile CV. Submitted applications keep their original copy.
                 </p>}
                 <AccountFile kind="cv" file={cvFile} disabled={busy || uploaded === null}
@@ -484,7 +484,7 @@ export default function Profile({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
             <aside className="card text-center min-w-0">
-              <div className="mx-auto mb-4 size-24 grid place-items-center rounded-full bg-blue-100 text-blue-700 font-bold text-3xl overflow-hidden">
+              <div className="mx-auto mb-4 size-24 grid place-items-center rounded-full bg-cyan-100 text-cyan-700 font-bold text-3xl overflow-hidden">
                 {
   s.name
     .trim()
@@ -506,7 +506,7 @@ export default function Profile({
                   const Icon = [Mail, Phone, GraduationCap][i];
                   return (
                     <div className="flex gap-3" key={i}>
-                      <Icon size={18} className="shrink-0 text-blue-600" />
+                      <Icon size={18} className="shrink-0 text-cyan-700" />
                       <span className="min-w-0 break-words">
   {i === 1 && !s.phone ? (
       <Link
@@ -556,7 +556,7 @@ export default function Profile({
                       .filter(Boolean)
                       .map((x, i) => (
                         <span
-                          className="min-w-0 rounded-xl px-3 py-2 text-sm text-blue-700 bg-blue-50"
+                          className="min-w-0 rounded-xl px-3 py-2 text-sm text-cyan-700 bg-cyan-50"
                           key={i}
                         >
                           {x}
@@ -577,7 +577,7 @@ export default function Profile({
                   <button
                     type="button"
                     onClick={() => setPreview(true)}
-                    className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                    className="flex items-center gap-2 rounded-xl bg-cyan-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-cyan-700"
                   >
                     <FileText size={17} aria-hidden />
                     View CV
@@ -586,7 +586,7 @@ export default function Profile({
                   <button
                     type="button"
                     onClick={() => downloadCV(token).catch(report)}
-                    className="flex items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                    className="flex items-center gap-2 rounded-xl bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-700 transition hover:bg-cyan-100"
                   >
                     <Download size={17} />
                     Download CV

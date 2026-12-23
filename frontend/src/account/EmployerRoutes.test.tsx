@@ -150,8 +150,8 @@ test('NAV-03: ADMIN cannot access a nested employer page', async () => {
 })
 
 test.each([
-  ['guest', '/login', 'Welcome back'],
-  ['USER', '/', 'Find your next internship.'],
+  ['guest', '/login', 'Your future starts with an opportunity.'],
+  ['USER', '/', 'Ready for your next step?'],
 ])('NAV-03: %s cannot access a nested employer page', async (role, destination, text) => {
   server.use(http.post(restore, () => role === 'guest' ? guest() : session(role)))
   if (role === 'USER') {
@@ -198,7 +198,7 @@ test('NAV-05 ACC-02: sign out protects previous history and a fresh visit', asyn
   await screen.findByText('Under review')
   await user.click(link('Settings'))
   await user.click(screen.getByRole('button', { name: 'Sign Out' }))
-  await screen.findByText('Welcome back')
+  await screen.findByText('Your future starts with an opportunity.')
   expect(loggedOut).toBe(true)
   window.history.back()
   await waitFor(() => expect(window.history.state?.idx).toBe(0))
@@ -206,7 +206,7 @@ test('NAV-05 ACC-02: sign out protects previous history and a fresh visit', asyn
   app.unmount()
   server.use(http.post(restore, guest))
   visit('/employer/settings')
-  await screen.findByText('Welcome back')
+  await screen.findByText('Your future starts with an opportunity.')
   await at('/login')
 })
 

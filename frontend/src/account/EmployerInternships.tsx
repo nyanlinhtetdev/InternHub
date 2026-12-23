@@ -140,13 +140,13 @@ function Listings({ data }: { data: Page }) {
           {data.items.map(row => (
             <li key={row.id}>
               <Link to={base + "/" + row.id + search} aria-label={row.title}
-                className="block cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700">
+                className="block cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-cyan-300 hover:bg-cyan-50/50 hover:text-cyan-700">
                 <Summary row={row} />
               </Link>
               {row.applicantCount !== undefined && (
                 <Link className="link mt-2 inline-flex gap-2 px-3 text-sm" to={base + "/" + row.id + "/applicants"}
                   aria-label={`Manage applicants for ${row.title}`}>
-                  Manage Applicants <span className="rounded-full bg-blue-50 px-2 tabular-nums">{row.applicantCount}</span>
+                  Manage Applicants <span className="rounded-full bg-cyan-50 px-2 tabular-nums">{row.applicantCount}</span>
                 </Link>
               )}
             </li>

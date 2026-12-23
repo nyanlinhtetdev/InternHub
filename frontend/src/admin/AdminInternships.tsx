@@ -69,7 +69,7 @@ function SourceLink({ url }: { url: string | null | undefined }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 break-all text-blue-700 underline underline-offset-2"
+      className="inline-flex items-center gap-1 break-all text-cyan-700 underline underline-offset-2"
     >
       {url}
       <ExternalLink size={14} className="shrink-0" />
@@ -169,7 +169,7 @@ export default function AdminInternships({ token }: Props) {
         </div>
         <Link
           to="/admin/internships/new"
-          className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          className="inline-flex items-center justify-center rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-700"
         >
           New Internship
         </Link>
@@ -197,7 +197,7 @@ export default function AdminInternships({ token }: Props) {
             type="button"
             aria-pressed={filter === f}
             onClick={() => { setFilter(f); refresh(); setNotice(null); }}
-            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
+            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-cyan-700 text-white border-cyan-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
           >
             {f === "ALL" ? "All" : f}
           </button>
@@ -363,7 +363,7 @@ export default function AdminInternships({ token }: Props) {
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={1000}
                 rows={4}
-                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
                 placeholder="Add a reason for the moderation log (optional)"
                 readOnly={busyKey !== null}
               />

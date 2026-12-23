@@ -13,8 +13,8 @@ import {
 
 const screens = {
   login: [
-    "Welcome back",
-    "Sign in to your InternHub account.",
+    "Your future starts with an opportunity.",
+    "Discover internships, build your skills, and take your next step with InternHub.",
     "Sign in",
     "/profile",
   ],
@@ -106,6 +106,7 @@ export default function AccountForm({
 }) {
   const location = useLocation();
   const registrationPath = location.pathname.replace(/\/+$/, "");
+  const employerLogin = registrationPath === "/employer/login";
 
   const kind =
     mode === "register"
@@ -170,7 +171,7 @@ export default function AccountForm({
           return;
         }
 
-        go("/login", {
+        go(kind === "Employer" ? "/employer/login" : "/login", {
           replace: true,
           state: {
             kind,
@@ -225,15 +226,18 @@ export default function AccountForm({
     : signup && kind === "Employer" ? Building2
       : GraduationCap;
   return (
-    <main className="min-h-dvh grid place-items-center px-4 py-9">
-      <section className="card w-full max-w-md text-center">
-        <div className="mx-auto mb-5 grid size-14 place-items-center bg-blue-600 text-white rounded-2xl">
+    <main className={login ? "login-page" : "min-h-dvh grid place-items-center px-4 py-9"}>
+      {login && <header className="login-header"><Link to="/" className="login-brand"><span className="grid size-14 place-items-center rounded-2xl bg-cyan-700 text-white"><GraduationCap size={31} aria-hidden="true" /></span> InternHub</Link><nav aria-label="Main navigation"><Link to="/register" className="login-join">Join now</Link></nav></header>}
+      <div className={login ? "login-layout" : "contents"}>
+      <section className={login ? "login-content" : "card w-full max-w-md text-center"}>
+        {!login && <div className="mx-auto mb-5 grid size-14 place-items-center bg-cyan-700 text-white rounded-2xl">
           <Icon size={31} />
-        </div>
-        <p className="text-sm font-semibold text-blue-600 mb-1">InternHub</p>
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        <p className="mt-2 mb-6 text-slate-500">
-          {(change || login) ? caption
+        </div>}
+        {!login && <p className="text-sm font-semibold text-cyan-700 mb-1">InternHub</p>}
+        {login && <p className="login-eyebrow">{employerLogin ? "INTERNHUB FOR EMPLOYERS" : "YOUR NEXT CHAPTER STARTS HERE"}</p>}
+        <h1 className={login ? "login-title" : "text-3xl font-bold tracking-tight"}>{employerLogin ? "Find the talent to grow your team." : title}</h1>
+        <p className={login ? "login-caption" : "mt-2 mb-6 text-slate-500"}>
+          {employerLogin ? "Connect with motivated interns, manage applications, and build your future team." : (change || login) ? caption
             : kind === "Employer"
               ? "Find talented interns for your team"
               : "Find your next internship in Myanmar"}
@@ -265,7 +269,7 @@ export default function AccountForm({
                           setError("");
                         }}
                       />
-                      <span className="flex items-center justify-center gap-2 rounded-lg py-3 text-slate-600 peer-checked:bg-white peer-checked:text-blue-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600">
+                      <span className="flex items-center justify-center gap-2 rounded-lg py-3 text-slate-600 peer-checked:bg-white peer-checked:text-cyan-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-700">
                         <Badge size={17} />
                         {role}
                       </span>
@@ -280,7 +284,7 @@ export default function AccountForm({
               {" "}
               {kind === "Employer" && (
                 <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
-                  <legend className="text-blue-700">
+                  <legend className="text-cyan-700">
                     Company details
                   </legend>
                   <p className="font-normal">
@@ -404,7 +408,7 @@ export default function AccountForm({
           <Link
             className="link"
             state={{ kind }}
-            to={login ? "/register" : change ? (session?.user.role === "EMPLOYER" ? "/employer/settings" : "/profile") : "/login"}
+            to={login ? (employerLogin ? "/register/organization" : "/register") : change ? (session?.user.role === "EMPLOYER" ? "/employer/settings" : "/profile") : (kind === "Employer" ? "/employer/login" : "/login")}
           >
             {login
               ? "Create account"
@@ -413,8 +417,11 @@ export default function AccountForm({
                 : "Back to sign in"}
           </Link>
         </p>
+        {login && !employerLogin && <Link to="/employer/login" className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl border border-cyan-700 px-4 py-3 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-50">Employer sign in</Link>}
 
       </section>
+      {login && <div className="login-art"><img src={employerLogin ? "/employer-signin.svg" : "/student-internship.svg"} alt={employerLogin ? "Illustration of a team reviewing internship applications" : "Student exploring internship opportunities at a laptop"} /><p>{employerLogin ? "CONNECT. COLLABORATE. GROW." : "LEARN. GROW. GET STARTED."}</p></div>}
+      </div>
     </main>
   );
 }

@@ -7,7 +7,7 @@ type Props = {
 };
 
 const linkBase = "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition";
-const linkActive = "bg-blue-600 text-white";
+const linkActive = "bg-cyan-700 text-white";
 const linkIdle = "text-slate-700 hover:bg-slate-100";
 
 export default function AdminLayout({ adminName, onSignOut }: Props) {
@@ -16,7 +16,7 @@ export default function AdminLayout({ adminName, onSignOut }: Props) {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">InternHub</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-cyan-700">InternHub</p>
             <h1 className="text-lg font-bold text-slate-900">Admin Portal</h1>
           </div>
           <div className="flex items-center gap-3">

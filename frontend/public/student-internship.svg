@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480">
+  <style>@media (prefers-reduced-motion: no-preference) { .scene { animation: scene 9s ease-in-out infinite; transform-origin: center; } .sun { animation: glow 5s ease-in-out infinite alternate; transform-origin: 449px 105px; } .card { animation: float 4s ease-in-out infinite; } .growth { animation: float 5s ease-in-out infinite reverse; } @keyframes scene { 0%,100% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(22deg); } } @keyframes glow { from { transform: scale(.9); opacity: .7; } to { transform: scale(1.1); opacity: 1; } } @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } } }</style><g class="scene"><rect x="40" y="35" width="520" height="390" rx="195" fill="#eaf3fb"/>
+  <circle class="sun" cx="449" cy="105" r="49" fill="#ffdfae"/>
+  <path d="M87 297c73-45 143-43 211-10s147 24 220-24v131H87z" fill="#cbded8"/>
+  <path d="M56 371h487v14H56z" fill="#9bb6bb"/>
+  <rect x="373" y="150" width="111" height="177" rx="7" fill="#fffaf2"/>
+  <path d="M370 222h117M370 279h117" stroke="#d3bd9d" stroke-width="6"/>
+  <path d="M390 169h13v50h-13z" fill="#e9a769"/><path d="M407 177h15v42h-15z" fill="#71999d"/><path d="M426 164h14v55h-14z" fill="#e2c979"/><path d="M445 180h17v39h-17z" fill="#6685a3"/>
+  <rect x="387" y="240" width="35" height="31" rx="3" fill="#dbe9e6"/><path d="M438 272c-2-20 3-29 11-35 8 6 12 15 10 35" fill="#92b5a4"/>
+  <rect x="115" y="270" width="209" height="12" rx="6" fill="#d49668"/><path d="M131 282l-15 94m188-94 16 94" stroke="#8b6b58" stroke-width="8"/>
+  <path d="M160 268h93l-18-61h-89z" fill="#526e86"/><path d="M173 219h51l9 37h-51z" fill="#d7e8ef"/>
+  <path d="M272 169c-5-30 11-48 37-47 26 1 38 23 30 49l-10 25h-41z" fill="#293e4b"/>
+  <circle cx="305" cy="155" r="24" fill="#c9825e"/><path d="M282 151c3-22 17-34 35-28 12 4 19 15 19 28-16-2-29-8-37-16-3 7-9 13-17 16z" fill="#263d48"/>
+  <path d="M286 182c-20 4-30 25-30 52v42h86l-8-61c-3-17-14-30-29-33z" fill="#468d8d"/>
+  <path d="M269 207l-15 36-36 14" fill="none" stroke="#c9825e" stroke-width="14" stroke-linecap="round"/><circle cx="216" cy="258" r="7" fill="#c9825e"/>
+  <path d="M270 276h69l20 66-24 5-28-46-19 61-25-4z" fill="#334f68"/><path d="M262 356l25 4-4 16h-42c-3-9 6-15 21-20zm73-11 25-4 11 23-6 10h-45c-1-10 5-18 15-29z" fill="#d0926b"/>
+  <g class="card"><rect x="95" y="100" width="125" height="77" rx="12" fill="#fff"/><circle cx="119" cy="125" r="9" fill="#a8c7ed"/><path d="M137 121h61m-61 12h44m-74 24h81" stroke="#b5c9dd" stroke-width="6" stroke-linecap="round"/>
+  </g><g class="growth"><rect x="374" y="48" width="100" height="56" rx="12" fill="#fff"/><path d="M390 79l17-15 14 10 23-18" fill="none" stroke="#72a8a1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M437 56h7v7" fill="none" stroke="#72a8a1" stroke-width="5"/>
+  </g><circle cx="120" cy="330" r="20" fill="#edbd85"/><path d="M109 326h22v19h-22z" fill="#f6e5c9"/><path d="M113 326c-3-13 1-22 7-27 7 7 10 15 7 27" fill="#86a991"/>
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  .stage-two { animation: stage-two 15s ease-in-out infinite; }
+  .stage-three { animation: stage-three 15s ease-in-out infinite; }
+  @keyframes stage-two { 0%, 28% { opacity: 0; transform: translateY(10px); } 36%, 94% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(10px); } }
+  @keyframes stage-three { 0%, 61% { opacity: 0; transform: translateY(10px); } 69%, 94% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(10px); } }
+}
+@media (prefers-reduced-motion: reduce) { .stage-two, .stage-three { opacity: 0; } }
+</style>
+<g class="stage-two">
+  <rect x="64" y="194" width="75" height="49" rx="10" fill="#fff"/>
+  <path d="M80 214h42m-42 11h29" stroke="#9bbad4" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="464" cy="310" r="25" fill="#ffdfae"/>
+  <path d="M454 310l7 7 14-16" fill="none" stroke="#639c90" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g class="stage-three">
+  <rect x="237" y="66" width="102" height="61" rx="12" fill="#fff"/>
+  <path d="M255 91h65m-65 12h47" stroke="#a6bfd7" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="317" cy="112" r="11" fill="#e7b570"/><path d="M313 112l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/>
+  <path d="M493 193l4 10 11 1-8 7 2 11-9-6-10 6 3-11-8-7 11-1z" fill="#e9bd67"/>
+  <path d="M181 345h48v9h-48z" fill="#e7b570"/><path d="M186 335h46v10h-46z" fill="#7fa5b5"/>
+</g></g></svg>

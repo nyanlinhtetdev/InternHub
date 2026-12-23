@@ -64,7 +64,7 @@ function actionButtonClass(action: Action) {
   if (action === "approve") return "bg-emerald-600 hover:bg-emerald-700";
   if (action === "reject") return "bg-red-600 hover:bg-red-700";
   if (action === "deactivate") return "bg-violet-600 hover:bg-violet-700";
-  return "bg-blue-600 hover:bg-blue-700";
+  return "bg-cyan-700 hover:bg-cyan-700";
 }
 
 function actionConsequences(action: Action) {
@@ -105,7 +105,7 @@ function Website({ url }: { url: string | null }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 break-all text-blue-700 underline underline-offset-2"
+      className="inline-flex items-center gap-1 break-all text-cyan-700 underline underline-offset-2"
     >
       {url}
       <ExternalLink size={14} className="shrink-0" />
@@ -271,7 +271,7 @@ export default function AdminEmployers({ token }: Props) {
             aria-pressed={filter === f}
             type="button"
             onClick={() => { if (filter !== f) { setHistoryUserId(null); setFilter(f); setLoading(true); setError(null); } }}
-            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
+            className={`rounded-xl px-3 py-2 text-sm font-medium border ${filter === f ? "bg-cyan-700 text-white border-cyan-700" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
           >
             {f === "ALL" ? "All" : f}
           </button>
@@ -363,7 +363,7 @@ export default function AdminEmployers({ token }: Props) {
                       type="button"
                       disabled={busyUserId !== null}
                       onClick={() => openConfirm(emp, "reactivate")}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RotateCcw size={16} /> Reactivate
                     </button>
@@ -414,7 +414,7 @@ export default function AdminEmployers({ token }: Props) {
                 maxLength={1000}
                 rows={4}
                 required={requiresReason(confirm.action)}
-                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
                 placeholder={requiresReason(confirm.action) ? "Enter a reason (required)" : "Add a reason for the moderation log (optional)"}
                 readOnly={busyUserId !== null}
                 aria-invalid={reasonError ? "true" : "false"}

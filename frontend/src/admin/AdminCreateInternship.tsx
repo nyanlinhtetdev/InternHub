@@ -214,25 +214,25 @@ export default function AdminCreateInternship({ token }: Props) {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Internship title *</span>
-              <input value={values.title} onChange={(e) => setField("title", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="e.g. Software Engineering Intern" />
+              <input value={values.title} onChange={(e) => setField("title", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="e.g. Software Engineering Intern" />
               <FieldError message={errors.title} />
             </label>
 
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Company name *</span>
-              <input value={values.companyName} onChange={(e) => setField("companyName", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+              <input value={values.companyName} onChange={(e) => setField("companyName", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
               <FieldError message={errors.companyName} />
             </label>
 
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Location *</span>
-              <input value={values.location} onChange={(e) => setField("location", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="e.g. Yangon or Remote" />
+              <input value={values.location} onChange={(e) => setField("location", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="e.g. Yangon or Remote" />
               <FieldError message={errors.location} />
             </label>
 
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Work type *</span>
-              <select value={values.workType} onChange={(e) => setField("workType", e.target.value as WorkType | "")} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+              <select value={values.workType} onChange={(e) => setField("workType", e.target.value as WorkType | "")} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100">
                 <option value="">Select work type</option>
                 <option value="REMOTE">REMOTE</option>
                 <option value="ONSITE">ONSITE</option>
@@ -242,7 +242,7 @@ export default function AdminCreateInternship({ token }: Props) {
 
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Experience requirement *</span>
-              <select value={values.noExperienceRequired ? "yes" : "no"} onChange={(e) => setField("noExperienceRequired", e.target.value === "yes")} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+              <select value={values.noExperienceRequired ? "yes" : "no"} onChange={(e) => setField("noExperienceRequired", e.target.value === "yes")} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100">
                 <option value="yes">No experience required</option>
                 <option value="no">Experience required</option>
               </select>
@@ -251,20 +251,20 @@ export default function AdminCreateInternship({ token }: Props) {
 
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Original source URL *</span>
-              <input value={values.sourceUrl} onChange={(e) => setField("sourceUrl", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="https://..." inputMode="url" />
+              <input value={values.sourceUrl} onChange={(e) => setField("sourceUrl", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="https://..." inputMode="url" />
               <FieldError message={errors.sourceUrl} />
             </label>
 
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Application link or contact *</span>
-              <input value={values.applicationLinkOrContact} onChange={(e) => setField("applicationLinkOrContact", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="https://... or hr@example.com or phone number" />
+              <input value={values.applicationLinkOrContact} onChange={(e) => setField("applicationLinkOrContact", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="https://... or hr@example.com or phone number" />
               <p className="mt-1 text-xs text-slate-500">Safe http(s) URL, email, or phone number. Unsupported URL schemes are rejected.</p>
               <FieldError message={errors.applicationLinkOrContact} />
             </label>
 
             <label className="block">
               <span className="text-sm font-medium text-slate-700">Deadline (Myanmar time, UTC+06:30) *</span>
-              <input type="datetime-local" value={values.deadline} onChange={(e) => setField("deadline", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+              <input type="datetime-local" value={values.deadline} onChange={(e) => setField("deadline", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
               <FieldError message={errors.deadline} />
             </label>
 
@@ -272,13 +272,13 @@ export default function AdminCreateInternship({ token }: Props) {
 
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Description *</span>
-              <textarea value={values.description} onChange={(e) => setField("description", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+              <textarea value={values.description} onChange={(e) => setField("description", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
               <FieldError message={errors.description} />
             </label>
 
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Requirements *</span>
-              <textarea value={values.requirements} onChange={(e) => setField("requirements", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+              <textarea value={values.requirements} onChange={(e) => setField("requirements", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
               <FieldError message={errors.requirements} />
             </label>
           </div>
@@ -288,7 +288,7 @@ export default function AdminCreateInternship({ token }: Props) {
             <button type="button" onClick={onReset} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <RotateCcw size={15} /> Reset
             </button>
-            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-700">
               <Eye size={15} /> Validate & Preview
             </button>
           </div>
@@ -314,8 +314,8 @@ export default function AdminCreateInternship({ token }: Props) {
                   <div><dt className="text-slate-500">Work type</dt><dd className="font-medium text-slate-900">{preview.workType}</dd></div>
                   <div><dt className="text-slate-500">Experience</dt><dd className="font-medium text-slate-900">{preview.noExperienceRequired ? "No experience required" : "Experience required"}</dd></div>
                   <div><dt className="text-slate-500">Deadline</dt><dd className="font-medium text-slate-900">{formatDeadline(preview.deadline)}</dd></div>
-                  <div><dt className="text-slate-500">Source URL</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.sourceUrl) ? <a className="text-blue-700 underline" href={preview.sourceUrl} target="_blank" rel="noopener noreferrer">{preview.sourceUrl}</a> : preview.sourceUrl}</dd></div>
-                  <div><dt className="text-slate-500">Application link/contact</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.applicationLinkOrContact) ? <a className="text-blue-700 underline" href={preview.applicationLinkOrContact} target="_blank" rel="noopener noreferrer">{preview.applicationLinkOrContact}</a> : preview.applicationLinkOrContact}</dd></div>
+                  <div><dt className="text-slate-500">Source URL</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.sourceUrl) ? <a className="text-cyan-700 underline" href={preview.sourceUrl} target="_blank" rel="noopener noreferrer">{preview.sourceUrl}</a> : preview.sourceUrl}</dd></div>
+                  <div><dt className="text-slate-500">Application link/contact</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.applicationLinkOrContact) ? <a className="text-cyan-700 underline" href={preview.applicationLinkOrContact} target="_blank" rel="noopener noreferrer">{preview.applicationLinkOrContact}</a> : preview.applicationLinkOrContact}</dd></div>
                   <div><dt className="text-slate-500">Description</dt><dd className="whitespace-pre-wrap text-slate-900">{preview.description}</dd></div>
                   <div><dt className="text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap text-slate-900">{preview.requirements}</dd></div>
                 </dl>
@@ -325,7 +325,7 @@ export default function AdminCreateInternship({ token }: Props) {
 
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button type="button" disabled={saving} onClick={() => setPreview(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Edit</button>
-                <button type="button" disabled={saving} onClick={save} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={saving} onClick={save} className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                   <CheckCircle2 size={15} /> {saving ? "Saving..." : "Save for review"}
                 </button>
               </div>

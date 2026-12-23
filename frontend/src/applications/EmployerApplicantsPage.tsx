@@ -382,8 +382,8 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                           className={
                             "w-full rounded-2xl border p-4 text-left transition " +
                             (active
-                              ? "border-blue-500 bg-blue-50/50"
-                              : "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/30")
+                              ? "border-cyan-500 bg-cyan-50/50"
+                              : "border-slate-200 bg-white hover:border-cyan-300 hover:bg-cyan-50/30")
                           }
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -525,7 +525,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                         type="button"
                         disabled={downloading}
                         onClick={() => void handleDownloadCv()}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
                       >
                         <Download size={16} aria-hidden="true" />
                         {downloading ? "Downloading..." : "Download CV"}
@@ -584,7 +584,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                             {detail.applicantSkills.map((skill, index) => (
                               <span
                                 key={`${skill}-${index}`}
-                                className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700"
+                                className="rounded-lg bg-cyan-50 px-2.5 py-1 text-xs font-medium text-cyan-700"
                               >
                                 {skill}
                               </span>

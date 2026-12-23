@@ -58,11 +58,11 @@ function VerificationForm({
   return (
     <main className="min-h-dvh grid place-items-center px-4 py-9">
       <section className="card w-full max-w-md text-center">
-        <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-blue-600 text-white">
+        <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-cyan-700 text-white">
           {verified ? <CircleCheck size={30} /> : <MailCheck size={30} />}
         </div>
 
-        <p className="mb-2 text-sm font-semibold text-blue-600">
+        <p className="mb-2 text-sm font-semibold text-cyan-700">
           InternHub
         </p>
 

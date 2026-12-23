@@ -106,7 +106,7 @@ export default function ApplicationDetailPage({ session }: { session: Session })
       <main className="mx-auto max-w-4xl px-4 py-6 md:px-6 md:py-8">
         <Link
           to="/applications"
-          className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline"
+          className="mb-5 inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:underline"
         >
           <ChevronLeft size={18} aria-hidden="true" />
           Back to my applications
@@ -189,7 +189,7 @@ export default function ApplicationDetailPage({ session }: { session: Session })
               {internship && (
                 <Link
                   to={`/internships/${internship.id}`}
-                  className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline"
+                  className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:underline"
                 >
                   View internship details <ArrowRight size={15} aria-hidden="true" />
                 </Link>
@@ -207,7 +207,7 @@ export default function ApplicationDetailPage({ session }: { session: Session })
                   type="button"
                   disabled={downloading}
                   onClick={() => void handleDownloadCv()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
                 >
                   <Download size={16} aria-hidden="true" />
                   {downloading ? "Downloading..." : "Download submitted CV"}
@@ -288,7 +288,7 @@ export default function ApplicationDetailPage({ session }: { session: Session })
                       {application.applicantSkills.map((skill, index) => (
                         <span
                           key={`${skill}-${index}`}
-                          className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700"
+                          className="rounded-lg bg-cyan-50 px-2.5 py-1 text-xs font-medium text-cyan-700"
                         >
                           {skill}
                         </span>

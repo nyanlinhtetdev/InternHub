@@ -24,7 +24,7 @@ export default function AdminDialog({ label, description, busy, onDismiss, child
 
   return (
     <dialog ref={ref} aria-modal="true" aria-label={label} aria-describedby={description}
-      className="fixed inset-0 m-auto max-h-[94dvh] w-fit max-w-[94vw] overflow-y-auto rounded-2xl bg-transparent text-slate-900 backdrop:bg-slate-900/40 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-blue-700"
+      className="fixed inset-0 m-auto max-h-[94dvh] w-fit max-w-[94vw] overflow-y-auto rounded-2xl bg-transparent text-slate-900 backdrop:bg-slate-900/40 [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-cyan-700"
       onCancel={event => { event.preventDefault(); if (!busy) onDismiss(); }}
       onKeyDown={event => {
         if (event.key === "Escape") {
