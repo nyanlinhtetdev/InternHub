@@ -5,6 +5,8 @@ require("dotenv").config();
 const healthRoutes = require("./routes/health.routes");
 const authRoutes = require("./routes/auth.routes");
 const profileRoutes = require("./routes/profile.routes");
+const adminRoutes = require("./routes/admin.routes");
+const reportRoutes = require("./routes/report.routes");
 const employerRoutes = require("./routes/employer.routes");
 const applicationRoutes = require("./routes/application.routes");
 
@@ -75,6 +77,8 @@ app.use(express.json());
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/reports", reportRoutes);
 app.use("/api/employer", employerRoutes);
 
 app.use("/api/internships", discovery.router);

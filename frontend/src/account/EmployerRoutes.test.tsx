@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
 import App from '../App'
-import { apiUrl, server } from '../test/server'
+import { apiUrl, server, unexpected } from '../test/server'
 
 const profile = {
   companyName: 'River Labs', contactName: 'May Lin', email: 'may@example.test',
@@ -22,6 +22,35 @@ const summary = {
   success: true, companyName: profile.companyName, verificationStatus: 'PENDING',
   canCreateDraft: true, canSubmit: false, recent: [],
   counts: { active: 0, pending: 0, drafts: 0, closed: 0, expired: 0 },
+}
+const adminStats = {
+  success: true,
+  message: 'Admin dashboard statistics retrieved successfully',
+  stats: {
+    users: { total: 1, byRole: { USER: 0, EMPLOYER: 0, ADMIN: 1 } },
+    employers: {
+      total: 0,
+      byVerificationStatus: { PENDING: 0, APPROVED: 0, REJECTED: 0 },
+    },
+    internships: {
+      total: 0,
+      active: 0,
+      byStatus: { PENDING: 0, APPROVED: 0, CLOSED: 0, REMOVED: 0, REJECTED: 0 },
+    },
+    bookmarks: { total: 0 },
+    reports: {
+      total: 0,
+      byStatus: { OPEN: 0, UNDER_REVIEW: 0, RESOLVED: 0, DISMISSED: 0 },
+    },
+  },
+}
+const adminModerationLogs = {
+  success: true,
+  message: 'Moderation logs retrieved successfully',
+  items: [],
+  total: 0,
+  page: 1,
+  pageSize: 5,
 }
 const company = apiUrl + '/employer/profile'
 function visit(path: string) {
@@ -95,9 +124,33 @@ test('NAV-02/04: employer index redirect, keyboard menu, current section and hom
   await at('/employer/dashboard')
 })
 
+test('NAV-03: ADMIN cannot access a nested employer page', async () => {
+  server.use(
+    http.post(restore, () => session('ADMIN')),
+    http.get(apiUrl + '/admin/stats', () => HttpResponse.json(adminStats)),
+    http.get(apiUrl + '/admin/moderation-logs', ({ request }) => {
+      const url = new URL(request.url)
+      expect(url.searchParams.get('page')).toBe('1')
+      expect(url.searchParams.get('pageSize')).toBe('5')
+      return HttpResponse.json(adminModerationLogs)
+    }),
+  )
+  visit('/employer/internships/12/edit')
+
+  await screen.findByRole('heading', { level: 1, name: 'Admin Portal' })
+  await screen.findByRole('heading', { level: 2, name: 'Dashboard' })
+  await screen.findByText('No moderation activity recorded yet.')
+  await at('/admin')
+
+  expect(screen.queryByText('Company Profile')).not.toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'Employer' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+  expect(unexpected.filter((request) => request.includes('/employer/'))).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
 test.each([
   ['guest', '/login', 'Welcome back'],
-  ['ADMIN', '/admin', 'Administrator account'],
   ['USER', '/', 'Find your next internship.'],
 ])('NAV-03: %s cannot access a nested employer page', async (role, destination, text) => {
   server.use(http.post(restore, () => role === 'guest' ? guest() : session(role)))

@@ -18,7 +18,7 @@ const listing = {
   available: true,
 };
 
-function setupUser(cvUploaded: boolean) {
+function setupUser(cvUploaded: boolean, item = listing) {
   server.use(
     http.post(apiUrl + "/auth/restore", () =>
       HttpResponse.json({
@@ -27,7 +27,7 @@ function setupUser(cvUploaded: boolean) {
         user: { id: 7, role: "USER", name: "Aung Aung", email: "aung@example.test" },
       })
     ),
-    http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item: listing })),
+    http.get(apiUrl + "/internships/12", () => HttpResponse.json({ success: true, item })),
     http.get(apiUrl + "/profile/cv/status", () =>
       HttpResponse.json({ success: true, uploaded: cvUploaded })
     ),
@@ -39,6 +39,17 @@ function setupUser(cvUploaded: boolean) {
   render(<App />);
   return userEvent.setup();
 }
+
+test("curated apply uses only the listing, even when internal application services are unavailable", async () => {
+  const curated = { ...listing, sourceUrl: "https://source.example.test", applicationLinkOrContact: "https://apply.example.test" };
+  setupUser(false, curated);
+  let internalRequests = 0;
+  const unavailable = () => { internalRequests++; return new HttpResponse(null, { status: 503 }); };
+  server.use(http.get(apiUrl + "/profile/cv/status", unavailable), http.get(apiUrl + "/applications", unavailable));
+  expect(await screen.findByRole("link", { name: "Apply externally" })).toHaveAttribute("href", curated.applicationLinkOrContact);
+  expect(internalRequests).toBe(0);
+  expect(screen.queryByRole("button", { name: /submit application/i })).toBeNull();
+});
 
 test("shows missing-CV prompt linking to profile CV editor and disables submit", async () => {
   setupUser(false);
@@ -94,6 +105,8 @@ test("requires confirmation, sends optional cover note, and navigates to applica
 
   await screen.findByText("Application submitted successfully.");
   await screen.findByRole("heading", { name: /submitted cv snapshot/i });
+  // Wait for detail-page data load so the mocked GET /applications/55 resolves before test teardown.
+  await screen.findByRole("button", { name: /download submitted cv/i });
   expect(submittedBody).toEqual({
     internshipId: 12,
     coverNote: "Looking forward to joining.",

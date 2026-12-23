@@ -1,5 +1,5 @@
 const express = require("express");
-const crypto = require("node:crypto");
+const { generateResetToken, hashResetToken, isValidTokenFormat } = require("../services/passwordReset.service");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const prisma = require("../config/prisma");
@@ -15,9 +15,6 @@ const {
 } = require("../config/cookie");
 
 const router = express.Router();
-
-const hashToken = (value) =>
-  crypto.createHash("sha256").update(value).digest("hex");
 
 const TTL = 30 * 60 * 1000;
 const COOLDOWN = 60 * 1000;
@@ -120,50 +117,36 @@ async function issueReset(email, config) {
       id: true,
       email: true,
       isActive: true,
+      role: true,
     },
   });
 
-  if (!user?.isActive) return;
+  // Keep response generic for unknown/inactive/admin accounts.
+  if (!user || !user.isActive || user.role === "ADMIN") return;
 
-  const token = crypto.randomBytes(32).toString("hex");
+  const token = generateResetToken();
   const now = new Date();
-
   const data = {
-    tokenHash: hashToken(token),
+    tokenHash: hashResetToken(token),
     createdAt: now,
     expiresAt: new Date(now.getTime() + TTL),
     usedAt: null,
   };
 
-  const existing = await prisma.passwordResetToken.findUnique({
-    where: { userId: user.id },
-    select: { id: true },
+  // Only one concurrent request can rotate or create the account's token.
+  const rotated = await prisma.passwordResetToken.updateMany({
+    where: {
+      userId: user.id,
+      createdAt: { lte: new Date(now.getTime() - COOLDOWN) },
+    },
+    data,
   });
-
-  if (existing) {
-    const updated = await prisma.passwordResetToken.updateMany({
-      where: {
-        userId: user.id,
-        createdAt: {
-          lte: new Date(now.getTime() - COOLDOWN),
-        },
-      },
-      data,
+  if (!rotated.count) {
+    const inserted = await prisma.passwordResetToken.createMany({
+      data: [{ userId: user.id, ...data }],
+      skipDuplicates: true,
     });
-
-    if (updated.count !== 1) return;
-  } else {
-    try {
-      await prisma.passwordResetToken.create({
-        data: {
-          userId: user.id,
-          ...data,
-        },
-      });
-    } catch (error) {
-      if (error.code === "P2002") return;
-      throw error;
-    }
+    if (!inserted.count) return;
   }
 
   const url = new URL(config.resetUrl);
@@ -243,10 +226,7 @@ router.post(
 
     const { token, password } = req.body || {};
 
-    if (
-      typeof token !== "string" ||
-      !/^[a-f0-9]{64}$/.test(token)
-    ) {
+    if (!isValidTokenFormat(token)) {
       return res.status(400).json({
         success: false,
         message: invalidMessage,
@@ -268,7 +248,7 @@ router.post(
     }
 
     try {
-      const tokenHash = hashToken(token);
+      const tokenHash = hashResetToken(token);
 
       const record =
         await prisma.passwordResetToken.findUnique({
@@ -303,6 +283,7 @@ router.post(
           where: {
             id: record.userId,
             isActive: true,
+            role: { in: ["USER", "EMPLOYER"] },
             passwordHash: record.user.passwordHash,
           },
           data: { passwordHash },

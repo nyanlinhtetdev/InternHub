@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { readAuthorizedPdf } from "../account/api";
 
-export default function CvPreview({ token, path, name, title, close }: {
+export default function CvPreview({ token, path, name, title, close, onAccessError }: {
   token: string; path: string; name: string; title: string; close: () => void;
+  onAccessError?: (error: unknown) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState("");
@@ -17,13 +18,13 @@ export default function CvPreview({ token, path, name, title, close }: {
       if (!live) return;
       objectUrl = URL.createObjectURL(blob);
       setUrl(objectUrl);
-    }).catch(() => { if (live) setError(true); });
+    }).catch(error => { if (live && !onAccessError?.(error)) setError(true); });
     return () => {
       live = false;
       element.close();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path, token]);
+  }, [path, token, onAccessError]);
 
   return (
     <dialog ref={dialog} onCancel={close} aria-label={title}

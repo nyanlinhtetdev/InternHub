@@ -10,6 +10,7 @@ type Props = {
   item: {
     id: number;
     sourceUrl?: string | null;
+    applicationLinkOrContact?: string | null;
     status: string;
     available: boolean;
   };
@@ -23,21 +24,6 @@ const appliedClass =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-800 transition hover:bg-blue-100";
 
 export default function ApplyButton({ item, existingApplication }: Props) {
-  const externalUrl = safeHttpUrl(item.sourceUrl);
-
-  if (externalUrl) {
-    return (
-      <a
-        className={primaryClass}
-        href={externalUrl}
-        target="_blank"
-        rel="noreferrer"
-      >
-        Apply at source <ArrowRight size={16} aria-hidden="true" />
-      </a>
-    );
-  }
-
   if (existingApplication) {
     const label = APPLICATION_STATUS_META[existingApplication.status].label;
     return (
@@ -48,12 +34,27 @@ export default function ApplyButton({ item, existingApplication }: Props) {
     );
   }
 
-  if (!item.available) {
+  if (!item.available || item.status !== "APPROVED") {
     return (
       <button type="button" disabled className={primaryClass}>
         {item.status === "CLOSED" ? "Applications closed" : "Applications unavailable"}
       </button>
     );
+  }
+
+  const contact = item.applicationLinkOrContact;
+  if (contact != null || item.sourceUrl != null) {
+    const destination = safeHttpUrl(contact ?? item.sourceUrl);
+    if (destination) return (
+      <a className={primaryClass} href={destination} target="_blank" rel="noopener noreferrer">
+        {contact ? "Apply externally" : "Apply at source"} <ArrowRight size={16} aria-hidden="true" />
+      </a>
+    );
+    if (!contact) return <p>Application instructions unavailable.</p>;
+    const href = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(contact) ? `mailto:${contact}`
+      : /^\+?[0-9() -]{7,24}$/.test(contact) ? `tel:${contact.replace(/[() -]/g, "")}` : undefined;
+    return <p className="text-sm wrap-anywhere">Application contact: {href
+      ? <a className="font-semibold text-blue-700 underline" href={href}>{contact}</a> : contact}</p>;
   }
 
   return (

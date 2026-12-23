@@ -168,6 +168,7 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
   const endpoint = !route ? base + search : route === "create" ? "/employer/profile" : base + "/" + id;
   const [data, setData] = useState<Data>();
   const [failure, setFailure] = useState("");
+  const [profileStatus, setProfileStatus] = useState<string | null>();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -187,6 +188,27 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
     return () => { active = false; };
   }, [endpoint, token, navigate, search]);
 
+  useEffect(() => {
+    if (!/^[1-9]\d*(\/edit)?$/.test(route)) return;
+    let revision = 0;
+    async function checkAccess() {
+      const current = ++revision;
+      try {
+        const res = await request<Company>("/employer/profile", "GET", undefined, token);
+        if (revision === current) setProfileStatus(res.profile.verificationStatus || null);
+      } catch {
+        if (revision === current) setProfileStatus(null);
+      }
+    }
+    function recheck() {
+      setProfileStatus(undefined);
+      void checkAccess();
+    }
+    void checkAccess();
+    window.addEventListener("focus", recheck);
+    return () => { revision++; window.removeEventListener("focus", recheck); };
+  }, [token, route]);
+
   if (failure && !data) return (
     <section className="card">
       <p role="alert">{failure}</p>
@@ -202,7 +224,7 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
   const row = data.internship;
   if (route.endsWith("/edit") && row.status === "DRAFT" && row.actions.includes("edit")) {
     return <InternshipEditor token={token} search={search} initial={row} reload={reload}
-      canSubmit={row.actions.includes("submit")} />;
+      canSubmit={row.actions.includes("submit") && profileStatus === "APPROVED"} />;
   }
   return (
     <article className="card space-y-6">
@@ -217,12 +239,26 @@ function Content({ token, route, reload }: { token: string; route: string; reloa
         <p className="mt-2 whitespace-pre-line wrap-anywhere text-slate-700">{row.description}</p></section>}
       {row.requirements && <section><h3 className="font-semibold">Requirements</h3>
         <p className="mt-2 whitespace-pre-line wrap-anywhere text-slate-700">{row.requirements}</p></section>}
-      <Actions row={row} token={token} reload={reload} />
-      {row.applicantCount !== undefined && (
+      <Actions row={profileStatus === "APPROVED" ? row : { ...row, actions: row.actions.filter(a => a !== "close") }}
+        token={token} reload={reload} />
+      {["APPROVED", "EXPIRED", "CLOSED"].includes(row.displayStatus) && (
         <div className="border-t border-slate-100 pt-4">
-          <Link className="primary w-fit" to={base + "/" + row.id + "/applicants"}>
-            Manage Applicants ({row.applicantCount})
-          </Link>
+          {profileStatus === "DEACTIVATED" ? (
+            <p className="text-sm text-slate-700">
+              Applicant management is unavailable while your company is deactivated.
+            </p>
+          ) : profileStatus === "APPROVED" ? (
+            <Link className="primary w-fit" to={base + "/" + row.id + "/applicants"}>
+              Manage Applicants
+              {row.applicantCount !== undefined && <span> ({row.applicantCount})</span>}
+            </Link>
+          ) : profileStatus === undefined ? (
+            <p role="status" className="text-sm text-slate-600">Checking account access...</p>
+          ) : profileStatus === null ? (
+            <p role="alert">Unable to verify recruitment access. <button className="link" onClick={reload}>Retry</button></p>
+          ) : (
+            <p>Company approval is required to manage applicants.</p>
+          )}
         </div>
       )}
     </article>

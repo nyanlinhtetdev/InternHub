@@ -31,14 +31,18 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookmarks Bookmark[]
-  applications Application[] @relation("ApplicantApplications")
-  applicationDecisions Application[] @relation("ApplicationDecisions")
-  studentProfile  StudentProfile?
-  employerProfile EmployerProfile?
-  sessions Session[]
-  passwordResetToken PasswordResetToken?
-  emailVerifiedAt DateTime?
+  bookmarks              Bookmark[]
+  applications           Application[]            @relation("ApplicantApplications")
+  applicationDecisions   Application[]            @relation("ApplicationDecisions")
+  studentProfile         StudentProfile?
+  employerProfile        EmployerProfile?
+  sessions               Session[]
+  passwordResetToken     PasswordResetToken?
+  reports                Report[]                 @relation("ReportReporter")
+  resolvedReports        Report[]                 @relation("ReportResolvedBy")
+  moderationLogs         ModerationLog[]          @relation("ModerationLogAdmin")
+  curatedInternships     Internship[]             @relation("InternshipCurator")
+  emailVerifiedAt        DateTime?
   emailVerificationToken EmailVerificationToken?
 }
 
@@ -103,24 +107,29 @@ enum WorkType {
 }
 
 model Internship {
-  id Int @id @default(autoincrement())
-  title String
-  companyName String
+  id                   Int              @id @default(autoincrement())
+  title                String
+  companyName          String
   // PostgreSQL enforces completeness outside DRAFT (Internship_complete_unless_draft).
-  location String?
-  workType WorkType?
-  noExperienceRequired Boolean @default(false)
-  description String?
-  requirements String?
-  sourceUrl String?
-  deadline DateTime?
-  status InternshipStatus @default(PENDING)
-  version Int @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  bookmarks Bookmark[]
-  applications Application[]
-  employerId Int?
+  location             String?
+  workType             WorkType?
+  noExperienceRequired Boolean          @default(false)
+  description          String?
+  requirements         String?
+  sourceUrl            String?
+  // Both null on pre-migration rows. Null employerId alone never proves curation.
+  curatedById          Int?
+  applicationLinkOrContact String?
+  curatedBy            User? @relation("InternshipCurator", fields: [curatedById], references: [id], onDelete: Restrict)
+  deadline             DateTime?
+  status               InternshipStatus @default(PENDING)
+  version              Int              @default(1)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  bookmarks            Bookmark[]
+  applications         Application[]
+  reports              Report[]
+  employerId           Int?
 
   employer EmployerProfile? @relation(fields: [employerId], references: [id])
 
@@ -167,6 +176,72 @@ model PasswordResetToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+}
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  APPROVE_EMPLOYER
+  REJECT_EMPLOYER
+  DEACTIVATE_EMPLOYER
+  REACTIVATE_EMPLOYER
+  APPROVE_INTERNSHIP
+  REJECT_INTERNSHIP
+  CLOSE_INTERNSHIP
+  REMOVE_INTERNSHIP
+  CREATE_INTERNSHIP
+  RESOLVE_REPORT
+  DISMISS_REPORT
+}
+
+enum ModerationTargetType {
+  EMPLOYER
+  INTERNSHIP
+  REPORT
+}
+
+model Report {
+  id               Int          @id @default(autoincrement())
+  internshipId     Int
+  reporterId       Int
+  reason           String
+  status           ReportStatus @default(OPEN)
+  resolutionNote   String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  resolvedAt       DateTime?
+  resolvedByAdminId Int?
+
+  internship   Internship @relation(fields: [internshipId], references: [id], onDelete: Cascade)
+  reporter     User       @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedByAdmin User?   @relation("ReportResolvedBy", fields: [resolvedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([internshipId])
+  @@index([reporterId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ModerationLog {
+  id             Int                  @id @default(autoincrement())
+  adminId        Int
+  actionType     ModerationActionType
+  targetType     ModerationTargetType
+  targetId       Int
+  previousStatus String?
+  newStatus      String?
+  reason         String?
+  createdAt      DateTime             @default(now())
+
+  admin User @relation("ModerationLogAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
 }
 
 // Job Applications

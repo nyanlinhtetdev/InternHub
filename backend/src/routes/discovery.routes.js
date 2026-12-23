@@ -9,8 +9,13 @@ const visibleCompany = {
   OR: [{ employerId: null }, { employer: { is: { verificationStatus: "APPROVED" } } }],
 };
 const active = (now = new Date()) => ({ status: "APPROVED", deadline: { gt: now } });
-const select = { id: true, title: true, companyName: true, location: true, workType: true, noExperienceRequired: true, description: true, requirements: true, sourceUrl: true, deadline: true, status: true };
-const availability = row => ({ ...row, available: row.status === "APPROVED" && row.deadline > new Date() });
+const select = { id: true, title: true, companyName: true, location: true, workType: true, noExperienceRequired: true, description: true, requirements: true, sourceUrl: true, applicationLinkOrContact: true, deadline: true, status: true };
+function availability(row) {
+  const available = row.status === "APPROVED" && row.deadline > new Date();
+  const item = { ...row, available };
+  if (!available) delete item.applicationLinkOrContact;
+  return item;
+}
 const id = req => /^\d+$/.test(req.params.id) && Number(req.params.id) <= 2147483647 ? Number(req.params.id) : 0;
 const safe = fn => async (req,res) => { try { await fn(req,res); } catch (e) { console.error(e.name); res.status(500).json({success:false,message:"Unable to complete request"}); } };
 const ok = (res,data) => res.json({success:true,...data});

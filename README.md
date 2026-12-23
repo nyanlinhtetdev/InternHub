@@ -17,7 +17,7 @@ The shared foundation includes registration, login, JWT authentication, role che
 | Employer verification | New employers start as PENDING. They may sign in. The posting API must enforce APPROVED status. |
 | Other MVP work | Discovery, bookmarking, applications, employer tools and moderation are separate team modules. Confirm their status with the owners below. |
 
-The current browser session uses an in-memory token. Refreshing the page signs you out. Sign out clears the local session. Server-side token revocation and email-based password recovery are not included in this baseline.
+The browser holds its access token in memory and restores valid sessions using the session cookie. Students and employers can request a single-use password reset link when `BREVO_API_KEY`, `PASSWORD_RESET_FROM` and the trusted `FRONTEND_URL` are configured. Resetting the password revokes existing sessions.
 
 ## Project layout
 
@@ -196,6 +196,10 @@ P4 must coordinate the initial Internship model and migration before merging its
 
 Configure the backend R2 variables from `backend/.env.example` for a private bucket with object read and write access. Keep public access disabled. Express serves authorized PDFs, so browser access to R2 and bucket CORS are unnecessary. Run `node scripts/test-r2.js` from `backend` to check uploads, copying, replacement and cleanup with synthetic PDFs.
 
-Before updating an existing installation, export any external profile links that must be retained. The profile key migration removes `StudentProfile.resumeUrl`. From `backend`, run `npx prisma migrate deploy` and `npx prisma generate`. Old local profile PDFs need a fresh upload. Existing application snapshots with UUID filenames remain readable in the original private uploads directory.
+**Existing installation rollout:** Stop old writers. Before applying `20261222000000_profile_cv_key`, privately back up and verify the database and uploads, including the mapping of `StudentProfile.userId` to non-null `resumeUrl`. The migration drops every old URL and initializes all profile keys to NULL; it does not copy files. If already applied, recovery of those links requires a pre-migration backup. Never use an external URL as an object key or fetch legacy URLs automatically.
+
+Inventory `UPLOAD_DIR/cv/<userId>.pdf` separately (even for profiles without a URL). Arrange validated owner re-upload through the profile CV workflow and verify preview before retiring old files. Preserve `UPLOAD_DIR/applications/` on persistent storage at the configured path: historical UUID filenames still read from that directory. Check an existing submission as its owner before cutover. Block deployment if backups, legacy snapshot files or a retention/re-upload plan are missing.
+
+Check migration history for superseded draft IDs `20261215000100` and `20261215000200` before deployment; reconcile divergence without editing applied SQL. Deploy the full pending history with `npx prisma migrate deploy` from `backend`, regenerate Prisma Client (`npx prisma generate`), and coordinate the backend and frontend release: approve, reject, close and remove require the reviewed positive `version`.
 
 A profile upload accepts a PDF up to 5 MB and sets `StudentProfile.cvStorageKey` to `cvs/<userId>/<uuid>.pdf`. Each application gets a separate copy under `applications/<uuid>.pdf`. Replacing or deleting the profile CV leaves those copies intact. Approved employers can preview or download the submitted PDF from My Internships through Manage Applicants. Keep the application copies for as long as the submissions must remain accessible.

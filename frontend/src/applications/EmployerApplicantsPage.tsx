@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   CalendarDays,
@@ -73,6 +73,23 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
 
+  // A company may lose approval after the list or detail has loaded.
+  const accessRevoked = useCallback((err: unknown) => {
+    if (!(err instanceof ApiError) || err.status !== 403) return false;
+    setListData(null);
+    updateParams.current(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete("application");
+      return next;
+    }, { replace: true });
+    setPreview(false);
+    setDetail(null);
+    setPendingDecision(null);
+    setErrorStatus(403);
+    setError("Applicant access is restricted. Check your company verification status.");
+    return true;
+  }, []);
+
   useEffect(() => {
     let live = true;
     async function loadList() {
@@ -96,10 +113,10 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         }
         setListData(result);
       } catch (err) {
-        if (!live) return;
+        if (!live || accessRevoked(err)) return;
         setListData(null);
         setErrorStatus(err instanceof ApiError ? err.status : null);
-        setError(err instanceof Error ? err.message : "Unable to load applicants.");
+        setError(err instanceof ApiError && err.status === 404 ? "Internship not found." : "Unable to load applicants.");
       } finally {
         if (live) setLoading(false);
       }
@@ -108,7 +125,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     return () => {
       live = false;
     };
-  }, [internshipId, queryString, token, retryCount]);
+  }, [internshipId, queryString, token, retryCount, accessRevoked]);
 
   useEffect(() => {
     let live = true;
@@ -138,7 +155,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         );
         if (live) setDetail(result.application);
       } catch (err) {
-        if (!live) return;
+        if (!live || accessRevoked(err)) return;
         setDetail(null);
         setDetailError(err instanceof Error ? err.message : "Unable to load applicant details.");
       } finally {
@@ -149,7 +166,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
     return () => {
       live = false;
     };
-  }, [internshipId, selectedId, token, detailRetry]);
+  }, [internshipId, selectedId, token, detailRetry, accessRevoked]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -207,6 +224,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
       setPendingDecision(null);
       if (statusParam) setRetryCount(n => n + 1);
     } catch (err) {
+      if (accessRevoked(err)) return;
       setDecisionError(
         err instanceof Error ? err.message : "Unable to update application status."
       );
@@ -227,6 +245,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
         detail.cvOriginalName || "CV.pdf"
       );
     } catch (err) {
+      if (accessRevoked(err)) return;
       setDownloadError(err instanceof Error ? err.message : "Unable to download CV.");
     } finally {
       setDownloading(false);
@@ -494,6 +513,7 @@ export default function EmployerApplicantsPage({ token, internshipId }: Props) {
                     )}
 
                     {preview && <CvPreview title="Submitted CV" key={detail.id} token={token} name={detail.applicantName}
+                      onAccessError={accessRevoked}
                       path={`/employer/internships/${internshipId}/applicants/${detail.id}/cv`}
                       close={() => setPreview(false)} />}
                     <div className="flex flex-wrap gap-2">

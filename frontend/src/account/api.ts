@@ -21,8 +21,8 @@ export class ApiError extends Error {
   constructor(status: number, message: string, fields?: Record<string, string>, code?: string) {
     super(message);
     this.status = status;
-    this.fields = fields;
     this.code = code;
+    this.fields = fields;
   }
 }
 
@@ -49,6 +49,14 @@ let listener: ((session: Session | null) => void) | undefined;
 export function onSessionChange(fn: (session: Session | null) => void) {
   listener = fn;
   return () => { if (listener === fn) listener = undefined; };
+}
+
+// Test-only isolation hook: clears in-memory session cache between tests.
+export function resetAccountStateForTests() {
+  active = null;
+  revision++;
+  startup = undefined;
+  listener = undefined;
 }
 
 function clear(current: Active) {
@@ -85,7 +93,8 @@ async function read<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.success)
     throw new ApiError(res.status, data?.message ||
-      (res.status === 413 ? "CV must be 5 MB or smaller." : "Unable to complete your request."), data?.fields, data?.code);
+      (res.status === 413 ? "CV must be 5 MB or smaller." : "Unable to complete your request."),
+      data?.fields, typeof data?.code === "string" ? data.code : undefined);
   return data as T;
 }
 

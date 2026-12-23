@@ -12,11 +12,11 @@ import { ApiError, request, type Session } from "../account/api";
 import { DiscoveryHeader } from "../pages/Discovery";
 import { formatDeadline } from "../deadline";
 import StatusBadge from "./StatusBadge";
+import ApplyButton from "./ApplyButton";
 import {
   MAX_COVER_NOTE_LENGTH,
   findMyApplicationForInternship,
   formatWorkType,
-  safeHttpUrl,
   submitApplication,
   type ApplicationStatus,
 } from "./api";
@@ -29,6 +29,7 @@ type InternshipItem = {
   workType?: string | null;
   deadline?: string | null;
   sourceUrl?: string | null;
+  applicationLinkOrContact?: string | null;
   status: string;
   available: boolean;
 };
@@ -75,13 +76,17 @@ export default function ApplyPage({ session }: { session: Session }) {
       setLoading(true);
       setLoadError("");
       try {
-        const [listingRes, cvRes, existingMatch] = await Promise.all([
-          request<{ item: InternshipItem }>(`/internships/${numericId}`, "GET", undefined, session.token),
+        const { item } = await request<{ item: InternshipItem }>(
+          `/internships/${numericId}`, "GET", undefined, session.token
+        );
+        if (!live) return;
+        setItem(item);
+        if (item.sourceUrl != null || item.applicationLinkOrContact != null) return;
+        const [cvRes, existingMatch] = await Promise.all([
           request<{ uploaded: boolean }>("/profile/cv/status", "GET", undefined, session.token),
           findMyApplicationForInternship(session.token, numericId).catch(() => null),
         ]);
         if (!live) return;
-        setItem(listingRes.item);
         setCvUploaded(Boolean(cvRes.uploaded));
         setExisting(existingMatch);
       } catch (err) {
@@ -141,8 +146,6 @@ export default function ApplyPage({ session }: { session: Session }) {
       setSubmitting(false);
     }
   }
-
-  const externalUrl = safeHttpUrl(item?.sourceUrl);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -204,21 +207,13 @@ export default function ApplyPage({ session }: { session: Session }) {
               </div>
             </section>
 
-            {externalUrl ? (
+            {item.sourceUrl != null || item.applicationLinkOrContact != null ? (
               <section className={panel + " space-y-4 p-6"}>
                 <h2 className="text-lg font-bold">External application</h2>
                 <p className="text-sm leading-6 text-slate-600">
-                  This internship accepts applications directly on its original website.
                   InternHub does not track external application statuses.
                 </p>
-                <a
-                  className={primaryButton}
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Apply at source <ArrowRight size={16} aria-hidden="true" />
-                </a>
+                <ApplyButton item={item} />
               </section>
             ) : existing ? (
               <section className={panel + " space-y-4 p-6"}>

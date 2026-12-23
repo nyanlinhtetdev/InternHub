@@ -110,7 +110,7 @@ test("buildApplicantSnapshot normalizes blanks, omits profileImage and sensitive
       major: "",
       bio: "  Aspiring developer  ",
       skills: ["JavaScript", "  ", "SQL"],
-      resumeUrl: "  ",
+      cvStorageKey: "cvs/5/private.pdf",
       profileImage: "https://example.test/photo.png",
     },
   });
@@ -147,6 +147,25 @@ test("buildApplicantSnapshot normalizes blanks, omits profileImage and sensitive
     applicantSkills: [],
     applicantResumeUrl: null,
   });
+});
+
+test("legacy application UUIDs resolve only inside the configured private snapshot directory", async t => {
+  const fs = require("node:fs/promises");
+  const path = require("node:path");
+  const root = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "ih-legacy-"));
+  const previous = process.env.UPLOAD_DIR;
+  process.env.UPLOAD_DIR = root;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = previous;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const key = randomUUID() + ".pdf";
+  const content = Buffer.from("synthetic legacy snapshot");
+  await fs.mkdir(path.join(root, "applications"));
+  await fs.writeFile(path.join(root, "applications", key), content);
+  assert.deepEqual(await readCvSnapshot(key), content);
+  assert.equal(await readCvSnapshot("../" + key), null);
 });
 
 test("validators handle IDs, pages, status filters, and text normalization", () => {

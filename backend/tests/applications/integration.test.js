@@ -119,6 +119,26 @@ test("submission requires an uploaded profile CV", async (t) => {
   assert.match(res.body.message, /upload a PDF CV/i);
 });
 
+test("storage outage preserves the profile CV and prevents partial application submission", async t => {
+  const employer = await createEmployer(t, "APPROVED");
+  const student = await createStudent(t);
+  const internship = await createInternship(t, employer.employerId);
+  const pdf = await makePdf("Current CV");
+  await uploadProfileCv(student.token, pdf);
+  const profile = () => prisma.studentProfile.findUniqueOrThrow({ where: { userId: student.userId } });
+  const before = await profile();
+  const snapshots = await listSnapshotFiles();
+  t.mock.method(require("../../src/config/r2"), "send", async () => { throw new Error("Fixture outage"); });
+  await request(app).put("/api/profile/cv").auth(student.token, { type: "bearer" })
+    .type("application/pdf").send(pdf).expect(503);
+  await request(app).post("/api/applications").auth(student.token, { type: "bearer" })
+    .send({ internshipId: internship.id }).expect(500);
+  assert.deepEqual(await profile(), before);
+  assert.deepEqual(fake.objects.get(before.cvStorageKey), pdf);
+  assert.deepEqual(await listSnapshotFiles(), snapshots);
+  assert.equal(await prisma.application.count({ where: { internshipId: internship.id } }), 0);
+});
+
 test("external, curated, draft, removed, deactivated, and inactive listings reject applications", async (t) => {
   const approved = await createEmployer(t, "APPROVED");
   const deactivated = await createEmployer(t, "DEACTIVATED");

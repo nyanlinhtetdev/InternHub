@@ -7,13 +7,13 @@ import {
 } from "lucide-react";
 import { logoutUser, request, type Session } from "../account/api";
 import ApplyButton from "../applications/ApplyButton";
-import { loadMyApplicationMap, type ApplicationStatus } from "../applications/api";
+import { loadMyApplicationMap, safeHttpUrl, type ApplicationStatus } from "../applications/api";
 import "./discovery-responsive.css";
 
 type Item = {
   id: number; title: string; companyName?: string; location?: string; workType?: string;
   noExperienceRequired?: boolean; description?: string; requirements?: string;
-  sourceUrl?: string; deadline?: string; status: string; available: boolean;
+  sourceUrl?: string | null; applicationLinkOrContact?: string | null; deadline?: string; status: string; available: boolean;
 };
 type Props = { session: Session | null };
 type Results = { items: Item[]; total: number; page: number; pageSize: number };
@@ -230,7 +230,7 @@ function useApplied(session: Session | null) {
 }
 function DetailContent({ item, session, action, existingApplication }: { item: Item; session: Session | null; action: ReactNode; existingApplication?: { id: number; status: ApplicationStatus } | null }) {
   const [report, setReport] = useState(false), [notice, setNotice] = useState(""), [sending, setSending] = useState(false);
-  const source = safeURL(item.sourceUrl);
+  const source = safeHttpUrl(item.sourceUrl);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setSending(true); setNotice("");
     try { await request("/reports", "POST", { internshipId: item.id, reason: String(new FormData(e.currentTarget).get("reason")) }, session?.token); setNotice("Report submitted."); setReport(false); }
