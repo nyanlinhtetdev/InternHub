@@ -262,6 +262,23 @@ function DetailContent({ item, session, action, existingApplication }: { item: I
     </div>
   </article>;
 }
+function QuickFilters({ params, onClear }: { params: URLSearchParams; onClear: () => void }) {
+  const [workFilter, setWorkFilter] = useState(params.get("workType") || "");
+  const [noExperience, setNoExperience] = useState(params.get("noExperienceRequired") === "true");
+  return (
+    <>
+      {workFilter && <input type="hidden" name="workType" value={workFilter} />}
+      {noExperience && <input type="hidden" name="noExperienceRequired" value="true" />}
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+        <span className="mr-2 text-sm font-semibold text-slate-600">Quick filters</span>
+        {[["REMOTE", "Remote"], ["ONSITE", "On-site"]].map(([value, label]) => <button key={value} type="button" aria-pressed={workFilter === value} onClick={() => setWorkFilter(workFilter === value ? "" : value)} className={"rounded-full border px-4 py-2 text-sm font-semibold transition " + (workFilter === value ? "border-cyan-300 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-600 hover:border-cyan-300")}>{label}</button>)}
+        <button type="button" aria-pressed={noExperience} onClick={() => setNoExperience(!noExperience)} className={"rounded-full border px-4 py-2 text-sm font-semibold transition " + (noExperience ? "border-cyan-300 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-600 hover:border-cyan-300")}>No experience required</button>
+        {(params.toString() || workFilter || noExperience) && <button type="button" onClick={onClear} className="ml-auto text-sm font-semibold text-cyan-700 hover:underline">Clear filters</button>}
+      </div>
+    </>
+  );
+}
+
 export function Discovery({ session }: Props) {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
@@ -270,9 +287,6 @@ export function Discovery({ session }: Props) {
   const applied = useApplied(session);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
-  const [workFilter, setWorkFilter] = useState(params.get("workType") || "");
-  const [noExperience, setNoExperience] = useState(params.get("noExperienceRequired") === "true");
-  useEffect(() => { setWorkFilter(params.get("workType") || ""); setNoExperience(params.get("noExperienceRequired") === "true"); }, [params]);
   const selected = result?.items.find(i => i.id === selectedId) || result?.items[0];
   function filter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -294,14 +308,11 @@ export function Discovery({ session }: Props) {
         </div>
         <datalist id="internship-roles">{["Software Developer", "Web Developer", "Data Analyst", "Graphic Designer", "Marketing", "Finance", "Human Resources", "Business Development"].map(role => <option key={role} value={role} />)}</datalist>
         <datalist id="internship-locations">{["Yangon", "Mandalay", "Naypyidaw", "Remote"].map(location => <option key={location} value={location} />)}</datalist>
-        {workFilter && <input type="hidden" name="workType" value={workFilter} />}
-        {noExperience && <input type="hidden" name="noExperienceRequired" value="true" />}
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-          <span className="mr-2 text-sm font-semibold text-slate-600">Quick filters</span>
-          {[["REMOTE", "Remote"], ["ONSITE", "On-site"]].map(([value, label]) => <button key={value} type="button" aria-pressed={workFilter === value} onClick={() => setWorkFilter(workFilter === value ? "" : value)} className={"rounded-full border px-4 py-2 text-sm font-semibold transition " + (workFilter === value ? "border-cyan-300 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-600 hover:border-cyan-300")}>{label}</button>)}
-          <button type="button" aria-pressed={noExperience} onClick={() => setNoExperience(!noExperience)} className={"rounded-full border px-4 py-2 text-sm font-semibold transition " + (noExperience ? "border-cyan-300 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-600 hover:border-cyan-300")}>No experience required</button>
-          {(params.toString() || workFilter || noExperience) && <button type="button" onClick={() => { setSelectedId(null); setWorkFilter(""); setNoExperience(false); setResetVersion(n => n + 1); setParams({}); }} className="ml-auto text-sm font-semibold text-cyan-700 hover:underline">Clear filters</button>}
-        </div>
+        <QuickFilters params={params} onClear={() => {
+          setSelectedId(null);
+          setResetVersion(n => n + 1);
+          setParams({});
+        }} />
       </form>
     </section>
     {(error || saved.error) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error || saved.error}</p>}
