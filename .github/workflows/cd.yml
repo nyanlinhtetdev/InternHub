@@ -1,0 +1,115 @@
+name: InternHub CD
+
+on:
+  workflow_run:
+    workflows: ["InternHub CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+  CI_RUN_ID: ${{ github.event.workflow_run.id }}
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test release scripts
+        run: node --test scripts/deployment/*.test.mjs
+      - name: Download tested frontend from CI
+        uses: actions/download-artifact@v8
+        with:
+          name: internhub-frontend
+          path: release/frontend
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CI_RUN_ID }}
+      - name: Validate and version release
+        run: node scripts/deployment/publish.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: internhub-release
+          path: release/
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+
+  deploy-production:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: production
+    concurrency:
+      group: internhub-production
+      cancel-in-progress: false
+    env:
+      RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+      RENDER_ORIGIN: ${{ vars.RENDER_ORIGIN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+    steps:
+      - name: Require a recorded production approval and current main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state == "approved" and any(.environments[]; .name == "production"))' ||
+            { echo "::error::Configure required reviewers for production and approve this run."; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$RELEASE_SHA" ||
+            { echo "::error::main changed. Use its newest successful CI run."; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: internhub-release
+          path: release
+      - name: Install pinned Vercel CLI and verify release
+        run: |
+          node scripts/deployment/publish.mjs --verify
+          npm install --global --ignore-scripts --no-audit --no-fund vercel@69.10.0
+          vercel --version
+      - name: Check Vercel project before changing the API
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/deployment/deploy-vercel.mjs --check
+      - name: Deploy tested backend and wait for Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/deployment/deploy-render.mjs
+      - name: Verify direct API readiness
+        run: node scripts/deployment/smoke-test.mjs --backend
+      - name: Deploy prebuilt frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/deployment/deploy-vercel.mjs
+      - name: Verify production pages, assets and API proxy
+        run: node scripts/deployment/smoke-test.mjs
+      - name: Record deployment result
+        if: always()
+        run: |
+          echo "### Production — ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit $RELEASE_SHA from CI run $CI_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
