@@ -41,12 +41,12 @@ function setupUser(cvUploaded: boolean, item = listing) {
 }
 
 test("curated apply uses only the listing, even when internal application services are unavailable", async () => {
-  const curated = { ...listing, sourceUrl: "https://source.example.test", applicationLinkOrContact: "https://apply.example.test" };
+  const curated = { ...listing, sourceUrl: "https://source.example.test" };
   setupUser(false, curated);
   let internalRequests = 0;
   const unavailable = () => { internalRequests++; return new HttpResponse(null, { status: 503 }); };
   server.use(http.get(apiUrl + "/profile/cv/status", unavailable), http.get(apiUrl + "/applications", unavailable));
-  expect(await screen.findByRole("link", { name: "Apply externally" })).toHaveAttribute("href", curated.applicationLinkOrContact);
+  expect(await screen.findByRole("link", { name: "Apply at source" })).toHaveAttribute("href", curated.sourceUrl);
   expect(internalRequests).toBe(0);
   expect(screen.queryByRole("button", { name: /submit application/i })).toBeNull();
 });

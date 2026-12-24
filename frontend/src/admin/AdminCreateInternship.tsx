@@ -1,21 +1,17 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, RotateCcw } from "lucide-react";
-import { createCuratedInternship, formatAdminApiError, isEmail, isPhone, isSafeHttpUrl, type CuratedInternshipInput, type WorkType } from "./api";
-import { parseDeadline, formatDeadline } from "../deadline";
+import { createCuratedInternship, formatAdminApiError, isSafeHttpUrl, type CuratedInternshipInput, type WorkType } from "./api";
+import { parseDeadline, formatDeadline, defaultListingExpiry } from "../deadline";
 
 type Props = { token: string };
 
 type FormState = {
   title: string;
-  companyName: string;
   location: string;
   workType: WorkType | "";
-  noExperienceRequired: boolean;
   description: string;
-  requirements: string;
   sourceUrl: string;
-  applicationLinkOrContact: string;
   deadline: string; // datetime-local
 };
 
@@ -23,14 +19,10 @@ type Errors = Partial<Record<keyof FormState, string>> & { form?: string };
 
 const initial: FormState = {
   title: "",
-  companyName: "",
   location: "",
   workType: "",
-  noExperienceRequired: false,
   description: "",
-  requirements: "",
   sourceUrl: "",
-  applicationLinkOrContact: "",
   deadline: "",
 };
 
@@ -38,32 +30,13 @@ function isBlank(value: string) {
   return value.trim().length === 0;
 }
 
-function validateContact(value: string): string | null {
-  const trimmed = value.trim();
-  const looksLikeUrlScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
-  const isHttpUrl = isSafeHttpUrl(trimmed);
-  const plainContact =
-    !looksLikeUrlScheme &&
-    (isEmail(trimmed) || isPhone(trimmed) || (/^[\p{L}\p{N} .,'()+-]{5,200}$/u.test(trimmed) && /\p{L}/u.test(trimmed)));
-  if (looksLikeUrlScheme) {
-    if (!isHttpUrl) return "Use a safe http(s) URL or a valid contact (email/phone). Unsupported URL schemes are not allowed.";
-    return null;
-  }
-  if (!plainContact) return "Enter a valid http(s) URL or valid contact information (email/phone).";
-  return null;
-}
-
 function validate(values: FormState): { errors: Errors; payload?: CuratedInternshipInput } {
   const errors: Errors = {};
   const required: Array<keyof FormState> = [
     "title",
-    "companyName",
     "location",
     "description",
-    "requirements",
     "sourceUrl",
-    "applicationLinkOrContact",
-    "deadline",
   ];
 
   for (const field of required) {
@@ -77,21 +50,13 @@ function validate(values: FormState): { errors: Errors; payload?: CuratedInterns
   if (values.workType && values.workType !== "REMOTE" && values.workType !== "ONSITE") {
     errors.workType = "Work type must be REMOTE or ONSITE.";
   }
-  if (typeof values.noExperienceRequired !== "boolean") {
-    errors.noExperienceRequired = "Please select an experience requirement.";
-  }
 
   if (!errors.sourceUrl && !isSafeHttpUrl(values.sourceUrl.trim())) {
     errors.sourceUrl = "Enter a valid http(s) source URL.";
   }
 
-  if (!errors.applicationLinkOrContact) {
-    const contactError = validateContact(values.applicationLinkOrContact);
-    if (contactError) errors.applicationLinkOrContact = contactError;
-  }
-
   let isoDeadline = "";
-  if (!errors.deadline) {
+  if (values.deadline) {
     const d = parseDeadline(values.deadline);
     if (Number.isNaN(d.getTime())) {
       errors.deadline = "Enter a valid deadline.";
@@ -108,15 +73,11 @@ function validate(values: FormState): { errors: Errors; payload?: CuratedInterns
     errors: {},
     payload: {
       title: values.title.trim(),
-      companyName: values.companyName.trim(),
       location: values.location.trim(),
       workType: values.workType as WorkType,
-      noExperienceRequired: values.noExperienceRequired,
       description: values.description.trim(),
-      requirements: values.requirements.trim(),
       sourceUrl: values.sourceUrl.trim(),
-      applicationLinkOrContact: values.applicationLinkOrContact.trim(),
-      deadline: isoDeadline,
+      ...(isoDeadline && { deadline: isoDeadline }),
     },
   };
 }
@@ -172,7 +133,7 @@ export default function AdminCreateInternship({ token }: Props) {
   }
 
   function onReset() {
-    const hasData = Object.entries(values).some(([k, v]) => (k === "noExperienceRequired" ? v !== false : String(v).trim() !== ""));
+    const hasData = Object.values(values).some(value => value.trim() !== "");
     if (hasData && !window.confirm("Reset the form? All entered data will be cleared.")) return;
     setValues(initial);
     setErrors({});
@@ -219,12 +180,6 @@ export default function AdminCreateInternship({ token }: Props) {
             </label>
 
             <label className="block">
-              <span className="text-sm font-medium text-slate-700">Company name *</span>
-              <input value={values.companyName} onChange={(e) => setField("companyName", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
-              <FieldError message={errors.companyName} />
-            </label>
-
-            <label className="block">
               <span className="text-sm font-medium text-slate-700">Location *</span>
               <input value={values.location} onChange={(e) => setField("location", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="e.g. Yangon or Remote" />
               <FieldError message={errors.location} />
@@ -240,15 +195,6 @@ export default function AdminCreateInternship({ token }: Props) {
               <FieldError message={errors.workType} />
             </label>
 
-            <label className="block">
-              <span className="text-sm font-medium text-slate-700">Experience requirement *</span>
-              <select value={values.noExperienceRequired ? "yes" : "no"} onChange={(e) => setField("noExperienceRequired", e.target.value === "yes")} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100">
-                <option value="yes">No experience required</option>
-                <option value="no">Experience required</option>
-              </select>
-              <FieldError message={errors.noExperienceRequired} />
-            </label>
-
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Original source URL *</span>
               <input value={values.sourceUrl} onChange={(e) => setField("sourceUrl", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="https://..." inputMode="url" />
@@ -256,30 +202,15 @@ export default function AdminCreateInternship({ token }: Props) {
             </label>
 
             <label className="block sm:col-span-2">
-              <span className="text-sm font-medium text-slate-700">Application link or contact *</span>
-              <input value={values.applicationLinkOrContact} onChange={(e) => setField("applicationLinkOrContact", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" placeholder="https://... or hr@example.com or phone number" />
-              <p className="mt-1 text-xs text-slate-500">Safe http(s) URL, email, or phone number. Unsupported URL schemes are rejected.</p>
-              <FieldError message={errors.applicationLinkOrContact} />
-            </label>
-
-            <label className="block">
-              <span className="text-sm font-medium text-slate-700">Deadline (Myanmar time, UTC+06:30) *</span>
+              <span className="text-sm font-medium text-slate-700">Deadline (optional, Myanmar time, UTC+06:30)</span>
               <input type="datetime-local" value={values.deadline} onChange={(e) => setField("deadline", e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
+              <span className="mt-1 block text-xs text-slate-500">Leave blank if the source has no deadline. The listing will expire one month from today at 23:59 Myanmar time.</span>
               <FieldError message={errors.deadline} />
             </label>
-
-            <div className="hidden sm:block" />
-
             <label className="block sm:col-span-2">
               <span className="text-sm font-medium text-slate-700">Description *</span>
               <textarea value={values.description} onChange={(e) => setField("description", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
               <FieldError message={errors.description} />
-            </label>
-
-            <label className="block sm:col-span-2">
-              <span className="text-sm font-medium text-slate-700">Requirements *</span>
-              <textarea value={values.requirements} onChange={(e) => setField("requirements", e.target.value)} rows={5} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100" />
-              <FieldError message={errors.requirements} />
             </label>
           </div>
 
@@ -309,15 +240,11 @@ export default function AdminCreateInternship({ token }: Props) {
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Listing details</p>
                 <dl className="mt-3 grid gap-3 text-sm">
                   <div><dt className="text-slate-500">Title</dt><dd className="font-medium text-slate-900">{preview.title}</dd></div>
-                  <div><dt className="text-slate-500">Company</dt><dd className="font-medium text-slate-900">{preview.companyName}</dd></div>
                   <div><dt className="text-slate-500">Location</dt><dd className="font-medium text-slate-900">{preview.location}</dd></div>
                   <div><dt className="text-slate-500">Work type</dt><dd className="font-medium text-slate-900">{preview.workType}</dd></div>
-                  <div><dt className="text-slate-500">Experience</dt><dd className="font-medium text-slate-900">{preview.noExperienceRequired ? "No experience required" : "Experience required"}</dd></div>
-                  <div><dt className="text-slate-500">Deadline</dt><dd className="font-medium text-slate-900">{formatDeadline(preview.deadline)}</dd></div>
+                  <div><dt className="text-slate-500">{preview.deadline ? "Deadline" : "Listing expires (automatic)"}</dt><dd className="font-medium text-slate-900">{formatDeadline(preview.deadline ?? defaultListingExpiry())}</dd></div>
                   <div><dt className="text-slate-500">Source URL</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.sourceUrl) ? <a className="text-cyan-700 underline" href={preview.sourceUrl} target="_blank" rel="noopener noreferrer">{preview.sourceUrl}</a> : preview.sourceUrl}</dd></div>
-                  <div><dt className="text-slate-500">Application link/contact</dt><dd className="break-all text-slate-900">{isSafeHttpUrl(preview.applicationLinkOrContact) ? <a className="text-cyan-700 underline" href={preview.applicationLinkOrContact} target="_blank" rel="noopener noreferrer">{preview.applicationLinkOrContact}</a> : preview.applicationLinkOrContact}</dd></div>
                   <div><dt className="text-slate-500">Description</dt><dd className="whitespace-pre-wrap text-slate-900">{preview.description}</dd></div>
-                  <div><dt className="text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap text-slate-900">{preview.requirements}</dd></div>
                 </dl>
               </div>
 

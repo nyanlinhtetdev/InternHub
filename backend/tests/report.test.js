@@ -501,9 +501,9 @@ test("Internship rejection creates moderation log atomically", async () => {
   prismaMock.internship.findUnique = async () => {
     internshipFindCalls += 1;
     if (internshipFindCalls === 1) {
-      return { ...reviewRow(), employerId: 9, curatedById: null };
+      return { ...reviewRow(), employerId: 9, postedByAdminId: null };
     }
-    return { id: 5, title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", deadline: new Date(FUTURE_DEADLINE), status: "REJECTED", createdAt: new Date(), updatedAt: new Date() };
+    return { id: 5, title: "T", companyName: "C", location: "X", workType: "REMOTE", description: "d", requirements: "r", sourceUrl: "https://x.com", deadline: new Date(FUTURE_DEADLINE), status: "REJECTED", createdAt: new Date(), updatedAt: new Date() };
   };
   prismaMock.internship.updateMany = async (args) => { calls.push(["updateMany", args]); return { count: 1 }; };
   prismaMock.moderationLog.create = async (args) => { calls.push(["log", args]); return { id: 1 }; };
@@ -516,7 +516,7 @@ test("Internship rejection creates moderation log atomically", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
   assert.equal(calls[0][0], "updateMany");
-  assert.deepEqual(calls[0][1].where, { id: 5, status: "PENDING", version: 4, employerId: 9, curatedById: null });
+  assert.deepEqual(calls[0][1].where, { id: 5, status: "PENDING", version: 4, employerId: 9, postedByAdminId: null });
   assert.deepEqual(calls[0][1].data, { status: "REJECTED", version: { increment: 1 } });
   assert.equal(calls[1][1].data.actionType, "REJECT_INTERNSHIP");
   assert.equal(calls[1][1].data.targetType, "INTERNSHIP");
@@ -534,7 +534,7 @@ test("Internship closing creates moderation log atomically", async () => {
     if (internshipFindCalls === 1) {
       return { ...reviewRow(), id: 6, status: "APPROVED" };
     }
-    return { id: 6, status: "CLOSED", deadline: new Date(FUTURE_DEADLINE), title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date() };
+    return { id: 6, status: "CLOSED", deadline: new Date(FUTURE_DEADLINE), title: "T", companyName: "C", location: "X", workType: "REMOTE", description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date() };
   };
   prismaMock.internship.updateMany = async () => ({ count: 1 });
   prismaMock.moderationLog.create = async (args) => { calls.push(args.data); return { id: 1 }; };
@@ -557,7 +557,7 @@ test("Blocked internship approval does not update status or create moderation lo
   let logCalled = false;
   prismaMock.internship.findUnique = async () => ({
     id: 5, status: "PENDING", deadline: new Date(FUTURE_DEADLINE),
-    title: "T", companyName: "C", location: "X", workType: "REMOTE", noExperienceRequired: true, description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date()
+    title: "T", companyName: "C", location: "X", workType: "REMOTE", description: "d", requirements: "r", sourceUrl: "https://x.com", createdAt: new Date(), updatedAt: new Date()
   });
   prismaMock.internship.updateMany = async () => { updateCalled = true; return { count: 1 }; };
   prismaMock.moderationLog.create = async () => { logCalled = true; };
@@ -715,7 +715,7 @@ function reviewRow() {
   return {
     id: 5, version: 4, status: "PENDING", employerId: 9,
     title: "Developer", companyName: "Snapshot", location: "Yangon", workType: "ONSITE",
-    description: "Build tools", requirements: "JS", noExperienceRequired: true,
+    description: "Build tools", requirements: "JS",
     deadline: new Date(FUTURE_DEADLINE),
     employer: {
       id: 9, companyName: "Current name", verificationStatus: "APPROVED",

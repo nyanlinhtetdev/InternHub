@@ -23,7 +23,7 @@ async function fixture(t, status = "APPROVED", listingStatus = "APPROVED") {
   const owner = await createEmployer(ctx, status, "Concurrent Company");
   const listing = await createInternship(ctx, {
     employerId: owner.employerId, companyName: owner.companyName, sourceUrl: null,
-    status: listingStatus, noExperienceRequired: true,
+    status: listingStatus,
   });
   const transition = (action, reason = action) =>
     authed.patch(`/api/admin/employers/${owner.id}/${action}`, admin.token).send({ reason });

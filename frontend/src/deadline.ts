@@ -19,3 +19,13 @@ export function deadlineInput(instant?: string | null) {
   return new Date(Date.parse(instant) + offsetMs).toISOString().slice(0, -1)
     .replace(/:00\.000$/, "").replace(/\.000$/, "");
 }
+
+// Preview only. The server calculates the final expiry on creation.
+export function defaultListingExpiry(now = new Date()) {
+  const local = new Date(now.getTime() + offsetMs);
+  const year = local.getUTCFullYear();
+  const month = local.getUTCMonth() + 1;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const day = Math.min(local.getUTCDate(), last);
+  return new Date(Date.UTC(year, month, day, 23, 59) - offsetMs).toISOString();
+}

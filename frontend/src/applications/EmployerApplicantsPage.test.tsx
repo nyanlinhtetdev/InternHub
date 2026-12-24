@@ -61,7 +61,7 @@ beforeEach(() => {
     http.get(apiUrl + "/employer/profile", () =>
       HttpResponse.json({
         success: true,
-        employer: { id: 3, companyName: "Acme Myanmar", verificationStatus: "VERIFIED" },
+        profile: { id: 3, companyName: "Acme Myanmar", verificationStatus: "APPROVED" },
       })
     )
   );

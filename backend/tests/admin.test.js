@@ -38,7 +38,7 @@ function submittedListing(overrides = {}) {
     id: 150, version: 4, status: "PENDING", employerId: 9,
     companyName: "Submitted name", title: "Developer", location: "Yangon",
     description: "Build features", requirements: "JavaScript", workType: "REMOTE",
-    deadline: new Date(FUTURE_DEADLINE), noExperienceRequired: true,
+    deadline: new Date(FUTURE_DEADLINE),
     employer: {
       id: 9, companyName: "Renamed company", verificationStatus: "APPROVED",
       user: { id: 42, role: "EMPLOYER", isActive: true },
@@ -68,8 +68,6 @@ for (const [name, changes, code] of [
   ["absent deadline", { deadline: null }, "INCOMPLETE_LISTING"],
   ["invalid deadline", { deadline: new Date(NaN) }, "INCOMPLETE_LISTING"],
   ["unsupported work type", { workType: "HYBRID" }, "INCOMPLETE_LISTING"],
-  ["experience required", { noExperienceRequired: false }, "POSTING_POLICY_VIOLATION"],
-  ["non-boolean experience policy", { noExperienceRequired: "true" }, "POSTING_POLICY_VIOLATION"],
 ]) {
   test(`APR: blocks ${name} without echoing the listing`, () => {
     assert.deepEqual(evaluateEmployerApproval(submittedListing(changes), 4, NOW), { eligible: false, code });
@@ -160,14 +158,10 @@ test("APR: defensive rejection and closing use state and version, not publicatio
 function validCuratedPayload(overrides = {}) {
   return {
     title: "Frontend Intern",
-    companyName: "Example Co",
     location: "Yangon",
     workType: "ONSITE",
-    noExperienceRequired: true,
     description: "Assist with frontend tasks.",
-    requirements: "Basic HTML/CSS knowledge.",
     sourceUrl: "https://example.com/jobs/frontend-intern",
-    applicationLinkOrContact: "https://example.com/apply",
     deadline: FUTURE_DEADLINE,
     ...overrides,
   };
@@ -439,16 +433,6 @@ test("Curated internship validation rejects missing required fields", () => {
   assert.match(result.message, /title is required/i);
 });
 
-test("Curated internship validation rejects invalid external application link/contact", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: "x" }),
-    NOW
-  );
-
-  assert.equal(result.ok, false);
-  assert.match(result.message, /applicationLinkOrContact/i);
-});
-
 test("Curated internship validation rejects fee-related fields", () => {
   const result = adminService.validateCuratedInternshipPayload(
     validCuratedPayload({ applicationFee: 5000 }),
@@ -459,7 +443,7 @@ test("Curated internship validation rejects fee-related fields", () => {
   assert.match(result.message, /fees are not allowed/i);
 });
 
-test("Curated internship duplicate detection matches normalized title/company/source URL", () => {
+test("Curated internship duplicate detection matches normalized title and source URL", () => {
   const payload = validCuratedPayload();
   const existing = {
     title: " frontend   intern ",
@@ -509,47 +493,6 @@ test("Curated internship creation rejects duplicates before creation", async t =
   assert.equal(result.ok, false);
   assert.equal(result.code, "DUPLICATE");
   assert.equal(result.internship.id, 99);
-});
-
-test("Curated internship validation rejects unsupported URL scheme in applicationLinkOrContact", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: "javascript:alert(1)" }),
-    NOW
-  );
-  assert.equal(result.ok, false);
-  assert.match(result.message, /safe http\(s\) url or valid contact/i);
-});
-
-test("Curated internship validation rejects ftp URL scheme in applicationLinkOrContact", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: "ftp://example.com/apply" }),
-    NOW
-  );
-  assert.equal(result.ok, false);
-});
-
-test("Curated internship validation accepts https URL application link", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: "https://example.com/apply" }),
-    NOW
-  );
-  assert.equal(result.ok, true);
-});
-
-test("Curated internship validation accepts email contact info", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: "hr@example.com" }),
-    NOW
-  );
-  assert.equal(result.ok, true);
-});
-
-test("Curated internship validation rejects invalid plain contact input", () => {
-  const result = adminService.validateCuratedInternshipPayload(
-    validCuratedPayload({ applicationLinkOrContact: ":::::" }),
-    NOW
-  );
-  assert.equal(result.ok, false);
 });
 
 for (const [name, handler] of [
@@ -682,3 +625,31 @@ test("EMP-RB-04: reactivate rolls back when ModerationLog create fails", async (
     realPrisma.$transaction = original;
   }
 });
+
+for (const [today, expected] of [
+  ["2026-01-31T03:00:00Z", "2026-02-28T17:29:00.000Z"],
+  ["2028-01-30T18:00:00Z", "2028-02-29T17:29:00.000Z"],
+  ["2026-12-31T17:30:00Z", "2027-02-01T17:29:00.000Z"],
+]) {
+  test("Admin expiry uses one Myanmar calendar month from " + today, () => {
+    const payload = validCuratedPayload();
+    delete payload.deadline;
+    const result = adminService.validateCuratedInternshipPayload(payload, new Date(today));
+    assert.equal(result.ok, true);
+    assert.equal(result.data.isAutoDeadline, true);
+    assert.equal(result.data.deadline.toISOString(), expected);
+  });
+}
+
+test("An explicit deadline keeps the original Myanmar instant", () => {
+  const result = adminService.validateCuratedInternshipPayload(
+    validCuratedPayload({ deadline: "2099-05-01T12:00:00+06:30" }), NOW);
+  assert.equal(result.data.isAutoDeadline, false);
+  assert.equal(result.data.deadline.toISOString(), "2099-05-01T05:30:00.000Z");
+});
+
+for (const extra of [{ isAutoDeadline: true }, { postedByAdminId: 4 }, { sourceUrl: "javascript:alert(1)" }, { sourceUrl: "ftp://example.com" }]) {
+  test("Admin form rejects " + JSON.stringify(extra), () => {
+    assert.equal(adminService.validateCuratedInternshipPayload(validCuratedPayload(extra), NOW).ok, false);
+  });
+}

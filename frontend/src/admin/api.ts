@@ -68,23 +68,6 @@ export function isSafeHttpUrl(value: string) {
   }
 }
 
-export function isEmail(value: string) {
-  return /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(value.trim());
-}
-
-export function isPhone(value: string) {
-  return /^\+?[0-9() -]{7,24}$/.test(value.trim()) && /^\d{7,15}$/.test(value.replace(/\D/g, ""));
-}
-
-// Never render arbitrary contact text as a URL.
-export function contactHref(value: string): { href: string; label: string; external?: boolean } | null {
-  const trimmed = value.trim();
-  if (isSafeHttpUrl(trimmed)) return { href: trimmed, label: trimmed, external: true };
-  if (isEmail(trimmed)) return { href: `mailto:${trimmed}`, label: trimmed };
-  if (isPhone(trimmed)) return { href: `tel:${trimmed.replace(/[^\d+]/g, "")}`, label: trimmed };
-  return null;
-}
-
 export type VerificationStatus = "PENDING" | "APPROVED" | "REJECTED" | "DEACTIVATED";
 
 export type AdminEmployer = {
@@ -188,11 +171,9 @@ export type WorkType = "REMOTE" | "ONSITE";
 export type AdminInternship = {
   id: number;
   title: string;
-  companyName: string;
-  // DRAFT rows may omit these; non-draft rows are complete in the database.
+  companyName: string | null;
   location: string | null;
   workType: WorkType | null;
-  noExperienceRequired: boolean;
   description: string | null;
   requirements: string | null;
   sourceUrl: string | null;
@@ -200,8 +181,8 @@ export type AdminInternship = {
   status: InternshipStatus;
   version: number;
   employerId: number | null;
-  curatedById: number | null;
-  applicationLinkOrContact: string | null;
+  postedByAdminId: number | null;
+  isAutoDeadline: boolean;
   publicationAvailable?: boolean;
   approvalEligibility?: { eligible: boolean; code: string | null };
   createdAt: string;
@@ -229,15 +210,11 @@ export async function moderateInternship(token: string, id: number, action: "app
 
 export type CuratedInternshipInput = {
   title: string;
-  companyName: string;
   location: string;
   workType: WorkType;
-  noExperienceRequired: boolean;
   description: string;
-  requirements: string;
   sourceUrl: string;
-  applicationLinkOrContact: string;
-  deadline: string; // ISO string
+  deadline?: string; // ISO string
 };
 
 export type CreateCuratedInternshipResponse = {
@@ -268,7 +245,8 @@ export type ReportUser = {
 export type ReportInternship = {
   id: number;
   title: string;
-  companyName: string;
+  companyName: string | null;
+  isAutoDeadline?: boolean;
   location?: string;
   workType?: WorkType;
   status: string;

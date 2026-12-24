@@ -63,7 +63,7 @@ test('NAV-01: a pending employer reaches the dashboard after session restoration
   employer()
   visit('/')
   expect(screen.getByRole('status')).toHaveTextContent('Loading your account')
-  await screen.findByRole('heading', { name: 'Under review' })
+  await screen.findByText('Under review')
   await at('/employer/dashboard')
   expect(screen.queryByRole('button', { name: /submit for review/i })).not.toBeInTheDocument()
 })
@@ -100,27 +100,28 @@ test('NAV-02/04: employer index redirect, keyboard menu, current section and hom
   const user = userEvent.setup()
   visit('/employer')
   await at('/employer/dashboard')
-  await screen.findByRole('heading', { level: 1, name: 'Dashboard' })
+  await screen.findByRole('heading', { name: 'Welcome, River Labs' })
+  expect(link('Overview')).toHaveAttribute('aria-current', 'page')
   const menu = screen.getByRole('button', { name: 'Menu' })
   menu.focus()
   await user.keyboard('{Enter}{Tab}')
-  expect(link('Dashboard')).toHaveFocus()
+  expect(link('Overview')).toHaveFocus()
   await user.keyboard('{Escape}')
   expect(menu).toHaveFocus()
   expect(menu).toHaveAttribute('aria-expanded', 'false')
   await user.click(menu)
-  await user.click(link('Post Internship'))
-  await at('/employer/internships/create')
-  expect(link('Post Internship')).toHaveAttribute('aria-current', 'page')
-  expect(link('My Internships')).not.toHaveAttribute('aria-current')
-  await user.click(link('My Internships'))
+  await user.click(link('Internships'))
   await at('/employer/internships')
+  await user.click(await screen.findByRole('link', { name: 'Create draft' }))
+  await at('/employer/internships/create')
+  expect(link('Internships')).toHaveAttribute('aria-current', 'page')
+  expect(link('Overview')).not.toHaveAttribute('aria-current')
   await user.click(link('Company Profile'))
   await screen.findByText('Edit profile')
   await user.click(link('InternHub'))
   await at('/employer/dashboard')
   await user.click(link('Settings'))
-  await user.click(link('Dashboard'))
+  await user.click(link('Overview'))
   await at('/employer/dashboard')
 })
 
@@ -235,7 +236,7 @@ test('NAV-02: signed-out visitors still see the public landing page', async () =
   await at('/')
 })
 
-test('DASH-01/02/03: verified dashboard renders five counts and recent detail links', async () => {
+test('DASH-01/02/03: verified dashboard links to recent details and analytics shows five counts', async () => {
   employer()
   const counts = { active: 7, pending: 3, drafts: 4, closed: 2, expired: 1 }
   const recent = Array.from({ length: 5 }, (_, i) => ({
@@ -250,18 +251,20 @@ test('DASH-01/02/03: verified dashboard renders five counts and recent detail li
   })))
   visit('/employer/dashboard')
   await screen.findByText('Verified')
-  expect(screen.getByText(profile.companyName)).toBeVisible()
-  for (const [label, count] of Object.entries(counts)) {
-    const term = screen.getByText(new RegExp('^' + label, 'i'), { selector: 'dt' })
-    expect(term.parentElement?.querySelector('svg')).toBeNull()
-    expect(term.nextElementSibling).toHaveTextContent(String(count))
-  }
+  expect(screen.getByRole('heading', { name: profile.companyName })).toBeVisible()
   for (const item of recent) expect(link(item.title)).toHaveAttribute('href', '/employer/internships/' + item.id)
   expect(link('Role 0')).toHaveTextContent('Expired')
-  expect(screen.getAllByText('Expired')).toHaveLength(2)
   expect(link('View all')).toHaveAttribute('href', '/employer/internships')
   expect(screen.getByText('1 awaiting review')).toBeVisible()
   expect(screen.getByText('Jo Tan').closest('a')).toHaveAttribute('href', '/employer/internships/30/applicants?application=15')
+
+  await userEvent.setup().click(link('Analytics'))
+  await at('/employer/analytics')
+  await screen.findByRole('heading', { name: 'Internships by status' })
+  for (const [label, count] of Object.entries(counts)) {
+    const term = screen.getByText(new RegExp('^' + label, 'i'), { selector: 'dt' })
+    expect(term.nextElementSibling).toHaveTextContent(String(count))
+  }
 })
 
 test('DASH-03 UI-01: dashboard loading, failure, retry and empty state', async () => {
@@ -279,7 +282,9 @@ test('DASH-03 UI-01: dashboard loading, failure, retry and empty state', async (
   await screen.findByRole('alert')
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   await screen.findByText('No internships yet')
-  expect(link('Create draft')).toHaveAttribute('href', '/employer/internships/create')
+  for (const draft of screen.getAllByRole('link', { name: 'Create draft' })) {
+    expect(draft).toHaveAttribute('href', '/employer/internships/create')
+  }
 })
 
 test('CO-01/02/07: edit URL, cancel, save corrections then explicitly resubmit', async () => {

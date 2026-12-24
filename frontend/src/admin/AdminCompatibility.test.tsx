@@ -221,7 +221,6 @@ test('ADM-COMPAT-03: private drafts are not rendered and nullable fields are saf
             companyName: 'Secret Co',
             location: null,
             workType: null,
-            noExperienceRequired: false,
             description: 'Private draft description',
             requirements: 'Private draft requirements',
             sourceUrl: 'https://private.example/job',
@@ -238,7 +237,6 @@ test('ADM-COMPAT-03: private drafts are not rendered and nullable fields are saf
             companyName: 'Example Co',
             location: null,
             workType: null,
-            noExperienceRequired: false,
             description: null,
             requirements: null,
             sourceUrl: 'not-a-url',
@@ -275,9 +273,9 @@ test('CUR: changing the reviewed form invalidates preview; duplicate keeps input
   const user = userEvent.setup()
   const attempts: unknown[] = []
   const data = {
-    title: 'Community Intern', companyName: 'Sample', location: 'Yangon', workType: 'REMOTE',
-    noExperienceRequired: true, description: 'Help build apps', requirements: 'JavaScript',
-    sourceUrl: 'https://example.test/source', applicationLinkOrContact: 'apply@example.test',
+    title: 'Community Intern', location: 'Yangon', workType: 'REMOTE',
+    description: 'Help build apps',
+    sourceUrl: 'https://example.test/source',
     deadline: '2099-05-01T05:30:00.000Z',
   }
   server.use(restore(),
@@ -290,26 +288,22 @@ test('CUR: changing the reviewed form invalidates preview; duplicate keeps input
   )
   visit('/admin/internships/new')
   await user.type(await screen.findByLabelText(/Internship title/), '  Community Intern  ')
-  await user.type(screen.getByLabelText(/Company name/), data.companyName)
   await user.type(screen.getByLabelText(/Location/), data.location)
   await user.selectOptions(screen.getByLabelText(/Work type/), data.workType)
-  await user.selectOptions(screen.getByLabelText(/Experience requirement/), 'yes')
   await user.type(screen.getByLabelText(/Original source URL/), data.sourceUrl)
-  await user.type(screen.getByLabelText(/Application link or contact/), data.applicationLinkOrContact)
   await user.type(screen.getByLabelText(/Deadline/), '2099-05-01T12:00')
-  await user.type(screen.getByLabelText(/Description/), data.description)
-  const requirements = screen.getByLabelText(/Requirements/)
-  await user.type(requirements, 'Java')
+  const description = screen.getByLabelText(/Description/)
+  await user.type(description, 'Help build')
   const button = (name: string) => screen.getByRole('button', { name })
   await user.click(button('Validate & Preview'))
   expect(button('Save for review')).toBeEnabled()
-  await user.type(requirements, 'Script')
+  await user.type(description, ' apps')
   expect(screen.queryByText('Save for review')).toBeNull()
   expect(attempts).toEqual([])
   await user.click(button('Validate & Preview'))
   await user.click(button('Save for review'))
   expect(await screen.findByRole('alert')).toHaveTextContent('Duplicate listing')
-  expect(requirements).toHaveValue('JavaScript')
+  expect(description).toHaveValue(data.description)
   await user.click(button('Save for review'))
   await screen.findByText('Internship #88 saved for review.')
   expect(attempts).toEqual([data, data])
@@ -374,7 +368,33 @@ test('ADM-COMPAT-04: an employer cannot reach admin pages', async () => {
   )
   visit('/admin/employers')
 
-  await screen.findByRole('heading', { name: 'Under review' })
+  await screen.findByText('Under review')
   await at('/employer/dashboard')
   expect(unexpected.filter((request) => request.includes('/admin/'))).toEqual([])
+})
+
+test('Admin can preview and submit a source listing without a deadline', async () => {
+  const user = userEvent.setup()
+  const data = { title: 'Web intern', location: 'Yangon', workType: 'ONSITE',
+    sourceUrl: 'https://example.test/job', description: 'Learn React' }
+  let sent: unknown
+  server.use(restore(),
+    http.post(apiUrl + '/admin/internships', async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json({ success: true, internship: { id: 99, status: 'PENDING' } }, { status: 201 })
+    }),
+    http.get(apiUrl + '/admin/internships', () => HttpResponse.json({ success: true, internships: [] })),
+  )
+  visit('/admin/internships/new')
+  await user.type(await screen.findByLabelText(/Internship title/), data.title)
+  expect(screen.queryByLabelText(/Company name|Requirements|Application link/i)).toBeNull()
+  await user.type(screen.getByLabelText(/Location/), data.location)
+  await user.selectOptions(screen.getByLabelText(/Work type/), data.workType)
+  await user.type(screen.getByLabelText(/Original source URL/), data.sourceUrl)
+  await user.type(screen.getByLabelText(/Description/), data.description)
+  await user.click(screen.getByRole('button', { name: 'Validate & Preview' }))
+  expect(screen.getByText('Listing expires (automatic)').nextElementSibling).toHaveTextContent('23:59 MMT')
+  await user.click(screen.getByRole('button', { name: 'Save for review' }))
+  await screen.findByText('Internship #99 saved for review.')
+  expect(sent).toEqual(data)
 })

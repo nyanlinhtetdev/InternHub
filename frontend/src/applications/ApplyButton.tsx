@@ -10,7 +10,6 @@ type Props = {
   item: {
     id: number;
     sourceUrl?: string | null;
-    applicationLinkOrContact?: string | null;
     status: string;
     available: boolean;
   };
@@ -42,19 +41,14 @@ export default function ApplyButton({ item, existingApplication }: Props) {
     );
   }
 
-  const contact = item.applicationLinkOrContact;
-  if (contact != null || item.sourceUrl != null) {
-    const destination = safeHttpUrl(contact ?? item.sourceUrl);
+  if (item.sourceUrl != null) {
+    const destination = safeHttpUrl(item.sourceUrl);
     if (destination) return (
       <a className={primaryClass} href={destination} target="_blank" rel="noopener noreferrer">
-        {contact ? "Apply externally" : "Apply at source"} <ArrowRight size={16} aria-hidden="true" />
+        Apply at source <ArrowRight size={16} aria-hidden="true" />
       </a>
     );
-    if (!contact) return <p>Application instructions unavailable.</p>;
-    const href = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(contact) ? `mailto:${contact}`
-      : /^\+?[0-9() -]{7,24}$/.test(contact) ? `tel:${contact.replace(/[() -]/g, "")}` : undefined;
-    return <p className="text-sm wrap-anywhere">Application contact: {href
-      ? <a className="font-semibold text-cyan-700 underline" href={href}>{contact}</a> : contact}</p>;
+    return <p>Application instructions unavailable.</p>;
   }
 
   return (

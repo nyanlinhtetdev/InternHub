@@ -9,21 +9,19 @@ const visibleCompany = {
   OR: [{ employerId: null }, { employer: { is: { verificationStatus: "APPROVED" } } }],
 };
 const active = (now = new Date()) => ({ status: "APPROVED", deadline: { gt: now } });
-const select = { id: true, title: true, companyName: true, location: true, workType: true, noExperienceRequired: true, description: true, requirements: true, sourceUrl: true, applicationLinkOrContact: true, deadline: true, status: true };
+const select = { id: true, title: true, companyName: true, location: true, workType: true, description: true, requirements: true, sourceUrl: true, isAutoDeadline: true, deadline: true, status: true };
 function availability(row) {
   const available = row.status === "APPROVED" && row.deadline > new Date();
-  const item = { ...row, available };
-  if (!available) delete item.applicationLinkOrContact;
-  return item;
+  return { ...row, available };
 }
 const id = req => /^\d+$/.test(req.params.id) && Number(req.params.id) <= 2147483647 ? Number(req.params.id) : 0;
 const safe = fn => async (req,res) => { try { await fn(req,res); } catch (e) { console.error(e.name); res.status(500).json({success:false,message:"Unable to complete request"}); } };
 const ok = (res,data) => res.json({success:true,...data});
 router.use(protect,authorizeRoles("USER"));
 router.get("/", safe(async (req,res) => {
- const {title, location, workType, noExperienceRequired, page = "1"} = req.query;
- if (![title,location,workType,noExperienceRequired,page].every(v => v === undefined || typeof v === "string") || !/^\d+$/.test(page) || +page < 1 || +page > 100000 || (workType && !["REMOTE","ONSITE"].includes(workType)) || (noExperienceRequired && !["true","false"].includes(noExperienceRequired))) return res.status(400).json({success:false,message:"Invalid filters"});
- const where = {...active(), ...visibleCompany, ...(title && {title:{contains:title.trim(),mode:"insensitive"}}), ...(location && {location:{contains:location.trim(),mode:"insensitive"}}), ...(workType && {workType}), ...(noExperienceRequired === "true" && {noExperienceRequired:true})};
+ const {title, location, workType, page = "1"} = req.query;
+ if (![title,location,workType,page].every(v => v === undefined || typeof v === "string") || !/^\d+$/.test(page) || +page < 1 || +page > 100000 || (workType && !["REMOTE","ONSITE"].includes(workType))) return res.status(400).json({success:false,message:"Invalid filters"});
+ const where = {...active(), ...visibleCompany, ...(title && {title:{contains:title.trim(),mode:"insensitive"}}), ...(location && {location:{contains:location.trim(),mode:"insensitive"}}), ...(workType && {workType})};
  const [items,total] = await prisma.$transaction([prisma.internship.findMany({where,select,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(+page-1)*9,take:9}),prisma.internship.count({where})]);
  ok(res,{items:items.map(availability),total,page:+page,pageSize:9});
 }));

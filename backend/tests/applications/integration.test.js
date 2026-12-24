@@ -75,7 +75,6 @@ async function createInternship(t, employerId, overrides = {}) {
       companyName: "Test Company",
       location: "Yangon",
       workType: "REMOTE",
-      noExperienceRequired: true,
       description: "Build APIs",
       requirements: "Node.js",
       deadline: new Date("2099-06-01T00:00:00.000Z"),

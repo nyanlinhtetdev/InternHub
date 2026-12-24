@@ -51,25 +51,13 @@ test("renders disabled button for closed or unavailable listings", () => {
   expect(screen.getByRole("button", { name: /applications closed/i })).toBeDisabled();
 });
 
-test.each([
-  ["https://example.test/apply", "https://example.test/apply"],
-  ["apply@example.test", "mailto:apply@example.test"],
-  ["+95 123 4567", "tel:+951234567"],
-])("curated destination %s stays distinct from source", (contact, href) => {
-  renderButton({ item: { id: 5, status: "APPROVED", available: true, sourceUrl: "https://example.test/source",
-    applicationLinkOrContact: contact } });
-  expect(screen.getByRole("link")).toHaveAttribute("href", href);
-});
-
 test.each(["CLOSED", "APPROVED"])("unavailable %s listing offers no external action", status => {
-  renderButton({ item: { id: 5, status, available: false, sourceUrl: "https://example.test/source",
-    applicationLinkOrContact: "https://example.test/apply" } });
+  renderButton({ item: { id: 5, status, available: false, sourceUrl: "https://example.test/source" } });
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.getByRole("button")).toBeDisabled();
 });
 
-test("unsafe contact cannot redirect to source or internal submission", () => {
-  renderButton({ item: { id: 5, status: "APPROVED", available: true, sourceUrl: "https://example.test/source",
-    applicationLinkOrContact: "javascript:alert(1)" } });
+test("unsafe source cannot redirect to itself or internal submission", () => {
+  renderButton({ item: { id: 5, status: "APPROVED", available: true, sourceUrl: "javascript:alert(1)" } });
   expect(screen.queryByRole("link")).toBeNull();
 });

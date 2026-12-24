@@ -78,7 +78,7 @@ Paste it between the quotes for `JWT_SECRET` in `backend/.env`, save and clear t
 | `PORT` | Express port, normally `5000` |
 | `JWT_EXPIRES_IN` | Token lifetime, normally `1h` |
 | `FRONTEND_URL` | Local browser origin for backend configuration |
-| `VITE_API_URL` | Public API base including `/api`. Defaults to `http://localhost:5000/api`. |
+| `VITE_API_URL` | Optional API base. Defaults to `http://localhost:5000/api` in development and `/api` in production. |
 
 The frontend defaults work locally. To override them, copy `frontend/.env.example` to `frontend/.env.local` and edit the URL. Restart Vite after changes. Keep database credentials and signing secrets out of all frontend settings.
 
@@ -168,7 +168,7 @@ Before submitting changes, review the diff, build the frontend, run relevant tes
 
 The planned stack is Vercel for the frontend, Render for Express and Neon for PostgreSQL. Verify each deployment independently.
 
-- **Frontend:** Set Vercel's root to `frontend`, build with `npm run build` and publish `dist`. Set `VITE_API_URL` to the public HTTPS backend URL ending in `/api` before building. Test direct navigation to `/login` after deployment.
+- **Frontend:** Set Vercel's root to `frontend`, build with `npm run build` and publish `dist`. Keep `VITE_API_URL=/api` on Vercel. The rewrite in `frontend/vercel.json` forwards browser requests to Render. A direct Render URL bypasses the proxy. Test direct navigation to `/login` after deployment.
 - **Backend:** Use `backend` as the service root. Configure server-only environment values and the production frontend origin. Generate Prisma Client during the build, apply migrations as a release step and start with `npm start`. Check `/api/health`.
 - **Repository:** Keep real environment files, uploads, generated clients and dependencies out of Git. Commit both lockfiles and the example settings with placeholders.
 
@@ -180,14 +180,14 @@ The planned stack is Vercel for the frontend, Render for Express and Neon for Po
 | Windows EPERM on Prisma generation | Stop the project's backend and Prisma Studio, regenerate the client and restart the backend. |
 | Vite command lock | Reuse the running frontend terminal or stop that process before starting another. |
 | Profile returns 403 | Confirm the signed-in role is USER. Employers use the employer status page. |
-| Login cannot reach the API | Check the health endpoint and the API base. A deployed frontend needs a public backend URL. |
+| Login cannot reach the API | Check the health endpoint and the API base. On Vercel, verify that `/api/health` reaches Render through the rewrite. |
 | Direct Vercel links return 404 | Configure an SPA fallback to `/index.html` in the frontend project. See [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite). |
 
 ## Person 2 discovery module
 
 After P1 setup, run from backend: `npx prisma migrate deploy`, `npx prisma generate`. For a local test database only, run `node prisma/seed-discovery.js` (fictional listings), then `node --test test/discovery.test.js`.
 
-USER-authenticated GET /api/internships accepts title, location, workType (REMOTE/ONSITE), noExperienceRequired=true and page. GET /api/internships/:id returns approved or closed details with availability. Bookmark GET /api/bookmarks and PUT/DELETE /api/bookmarks/:id require a USER bearer token. Bookmark identity is the composite userId/internshipId.
+USER-authenticated GET /api/internships accepts title, location, workType (REMOTE/ONSITE) and page. GET /api/internships/:id returns approved or closed details with availability. Bookmark GET /api/bookmarks and PUT/DELETE /api/bookmarks/:id require a USER bearer token. Bookmark identity is the composite userId/internshipId.
 
 P4 must coordinate the initial Internship model and migration before merging its own listing management. P3 must implement application submission and enforce active eligibility server-side; curated roles can link directly to their original source. P5 must implement POST /api/reports accepting { internshipId, reason } and authenticated authorization. The frontend report form calls this proposed contract; success requires P5 to be integrated. These modules are not implemented by Person 2.
 

@@ -5,10 +5,9 @@ const { authed, createAdmin, createContext, createEmployer, createInternship, cr
 
 const path = "/api/admin/internships";
 const payload = () => ({
-  title: "Frontend Intern", companyName: "Sample Co", location: "Yangon", workType: "REMOTE",
-  description: "Build apps", requirements: "JS", deadline: "2099-01-01T00:00:00Z",
-  sourceUrl: `https://example.test/jobs/${randomUUID()}`, applicationLinkOrContact: "https://example.test/apply",
-  noExperienceRequired: true,
+  title: "Frontend Intern", location: "Yangon", workType: "REMOTE",
+  description: "Build apps", deadline: "2099-01-01T00:00:00Z",
+  sourceUrl: `https://example.test/jobs/${randomUUID()}`,
 });
 const review = (actor, row, action = "approve", body = { version: row.version }) =>
   authed.patch(`${path}/${row.id}/${action}`, actor.token).send(body);
@@ -19,13 +18,13 @@ test("CUR-01: concurrent normalized duplicates create one pending row; only one 
   const ctx = createContext(t), admin = await createAdmin(ctx), student = await createUser(ctx);
   const data = payload();
   const create = extra => authed.post(path, admin.token).send({ ...data, ...extra });
-  const results = await Promise.all([create({}), create({ title: " FRONTEND   intern ", companyName: "sample CO" })]);
+  const results = await Promise.all([create({}), create({ title: " FRONTEND   intern " })]);
   assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
   assert.equal(results.find(r => r.status === 409).body.code, "DUPLICATE");
   const row = results.find(r => r.status === 201).body.internship;
-  assert.deepEqual([row.status, row.version, row.curatedById, row.employerId], ["PENDING", 1, admin.id, null]);
+  assert.deepEqual([row.status, row.version, row.postedByAdminId, row.employerId], ["PENDING", 1, admin.id, null]);
   await assert.rejects(prisma.internship.create({
-    data: { ...data, title: "frontend   INTERN", companyName: "Sample   Co", curatedById: admin.id },
+    data: { ...data, title: "frontend   INTERN", postedByAdminId: admin.id },
   }), { code: "P2002" });
   const detail = () => authed.get(`/api/internships/${row.id}`, student.token);
   await detail().expect(404);
@@ -35,14 +34,15 @@ test("CUR-01: concurrent normalized duplicates create one pending row; only one 
   assert.deepEqual([current.status, current.version], ["APPROVED", 2]);
   const { item } = (await detail().expect(200)).body;
   assert.equal(item.sourceUrl, data.sourceUrl);
-  assert.equal(item.applicationLinkOrContact, data.applicationLinkOrContact);
-  assert.equal(item.curatedById, undefined);
+  assert.equal(item.companyName, null);
+  assert.equal(item.requirements, null);
+  assert.equal(item.postedByAdminId, undefined);
   await authed.post("/api/applications", student.token).send({ internshipId: row.id }).expect(400);
   assert.deepEqual((await logs(admin)).map(l => [l.actionType, l.previousStatus, l.newStatus, l.targetId]), [
     ["CREATE_INTERNSHIP", null, "PENDING", row.id], ["APPROVE_INTERNSHIP", "PENDING", "APPROVED", row.id],
   ]);
   await review(admin, current, "close").expect(200);
-  assert.equal((await detail().expect(200)).body.item.applicationLinkOrContact, undefined);
+  assert.equal((await detail().expect(200)).body.item.available, false);
   await create({}).expect(409);
 });
 
@@ -53,13 +53,12 @@ test("CUR-02: unauthorized writes, unsafe fields, fee demands and forged provena
     await review(actor, { id: 1, version: 1 }).expect(403);
   }
   for (const extra of [
-    { status: "APPROVED" }, { employerId: 1 }, { curatedById: admin.id }, { version: 3 },
+    { status: "APPROVED" }, { employerId: 1 }, { postedByAdminId: admin.id }, { version: 3 },
     { paymentRequired: true }, { fee: 0 }, { description: "Application fee: $20" },
     { requirements: "Pay $50 to apply" }, { sourceUrl: "https://login:pass@example.test/" },
-    { applicationLinkOrContact: "mailto:jobs@example.test" }, { applicationLinkOrContact: "x@example.test\nBcc:y" },
     { deadline: "2099-02-30T00:00:00Z" }, { deadline: "2099-03-01" }, { deadline: "2000-05-01T12:00:00Z" },
   ]) await authed.post(path, admin.token).send({ ...data, ...extra }).expect(400);
-  assert.equal(await prisma.internship.count({ where: { curatedById: admin.id } }), 0);
+  assert.equal(await prisma.internship.count({ where: { postedByAdminId: admin.id } }), 0);
   assert.deepEqual(await logs(admin), []);
 });
 
@@ -82,13 +81,13 @@ test("CUR-05: expired listings, inactive curators and non-admin actors cannot au
   assert.deepEqual(await logs(student), []);
 });
 
-test("CUR-03: database rejects mixed ownership and partial provenance; current contact is revalidated", async t => {
+test("CUR-03: database rejects mixed ownership and partial provenance; current source is revalidated", async t => {
   const ctx = createContext(t), admin = await createAdmin(ctx), owner = await createEmployer(ctx, "APPROVED");
   const row = (await authed.post(path, admin.token).send(payload()).expect(201)).body.internship;
-  for (const data of [{ employerId: owner.employerId }, { curatedById: null }, { applicationLinkOrContact: null }]) {
-    await assert.rejects(prisma.internship.update({ where: { id: row.id }, data }), /Internship_curated_provenance/);
+  for (const data of [{ employerId: owner.employerId }, { postedByAdminId: null }, { sourceUrl: null }]) {
+    await assert.rejects(prisma.internship.update({ where: { id: row.id }, data }), /Internship_(admin_provenance|complete_unless_draft)/);
   }
-  await prisma.internship.update({ where: { id: row.id }, data: { applicationLinkOrContact: "javascript:alert(1)" } });
+  await prisma.internship.update({ where: { id: row.id }, data: { sourceUrl: "javascript:alert(1)" } });
   await review(admin, row).expect(409);
   assert.equal((await stored(row)).status, "PENDING");
   assert.equal((await logs(admin)).length, 1);
@@ -96,7 +95,7 @@ test("CUR-03: database rejects mixed ownership and partial provenance; current c
 
 test("VER-01/04: withdrawal, edit and resubmission invalidate old approvals and rejections", async t => {
   const ctx = createContext(t), admin = await createAdmin(ctx), owner = await createEmployer(ctx, "APPROVED");
-  const row = await createInternship(ctx, { employerId: owner.employerId, noExperienceRequired: true, sourceUrl: null });
+  const row = await createInternship(ctx, { employerId: owner.employerId, sourceUrl: null });
   const url = `/api/employer/internships/${row.id}`;
   for (const action of ["approve", "reject"]) {
     for (const body of [{}, { version: "1" }, { version: 1, status: "APPROVED" }, { version: 1, reason: 9 }]) {
@@ -126,7 +125,7 @@ test("VER-01/04: withdrawal, edit and resubmission invalidate old approvals and 
 
 test("VER-05: competing employer publication and rejection commit exactly one version and log", async t => {
   const ctx = createContext(t), admin = await createAdmin(ctx), owner = await createEmployer(ctx, "APPROVED");
-  const row = await createInternship(ctx, { employerId: owner.employerId, noExperienceRequired: true, sourceUrl: null });
+  const row = await createInternship(ctx, { employerId: owner.employerId, sourceUrl: null });
   const results = await Promise.all([review(admin, row), review(admin, row, "reject")]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
   const current = await stored(row);
@@ -136,9 +135,9 @@ test("VER-05: competing employer publication and rejection commit exactly one ve
 
 test("APR: inactive, expired, unverified, incomplete, fee-bearing and mixed-source listings stay pending", async t => {
   const ctx = createContext(t), admin = await createAdmin(ctx), owner = await createEmployer(ctx, "APPROVED");
-  const create = changes => createInternship(ctx, { employerId: owner.employerId, sourceUrl: null, noExperienceRequired: true, ...changes });
+  const create = changes => createInternship(ctx, { employerId: owner.employerId, sourceUrl: null, ...changes });
   for (const changes of [{ deadline: new Date(0) }, { description: " " }, { requirements: "Recruitment fee required" },
-    { noExperienceRequired: false }, { sourceUrl: "https://example.test" }]) {
+    { sourceUrl: "https://example.test" }]) {
     const row = await create(changes);
     await review(admin, row).expect(409);
     assert.deepEqual(await stored(row), row);
@@ -169,7 +168,7 @@ test("CUR-04: PostgreSQL log failure rolls back both creation and approval", asy
     await authed.post(path, admin.token).send(payload()).expect(500);
     await review(admin, row).expect(500);
     assert.deepEqual(await stored(row), before);
-    assert.equal(await prisma.internship.count({ where: { curatedById: admin.id } }), 1);
+    assert.equal(await prisma.internship.count({ where: { postedByAdminId: admin.id } }), 1);
     assert.deepEqual((await logs(admin)).map(l => l.actionType), ["CREATE_INTERNSHIP"]);
   } finally {
     await prisma.$transaction([
@@ -181,7 +180,7 @@ test("CUR-04: PostgreSQL log failure rolls back both creation and approval", asy
 
 test("INT-REMOVE: admin can remove an approved listing; it disappears from discovery and cannot be applied to", async t => {
   const ctx = createContext(t), admin = await createAdmin(ctx), student = await createUser(ctx), owner = await createEmployer(ctx, "APPROVED");
-  const row = await createInternship(ctx, { employerId: owner.employerId, noExperienceRequired: true, sourceUrl: null, status: "APPROVED" });
+  const row = await createInternship(ctx, { employerId: owner.employerId, sourceUrl: null, status: "APPROVED" });
   await review(admin, row, "remove", { version: row.version, reason: "Misleading listing" }).expect(200);
   const current = await stored(row);
   assert.deepEqual([current.status, current.version], ["REMOVED", row.version + 1]);

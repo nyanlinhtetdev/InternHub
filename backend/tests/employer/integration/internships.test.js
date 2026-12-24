@@ -16,7 +16,6 @@ test("DFT-01: a pending employer can save a private title-only draft with server
   assert.equal(internship.employerId, owner.employerId);
   assert.equal(internship.companyName, "Test Company");
   assert.equal(internship.deadline, null);
-  assert.equal(internship.noExperienceRequired, true);
   assert.deepEqual(internship.actions, ["edit", "delete"]);
   for (const field of [{ employerId: 3 }, { companyName: "Other" }, { status: "APPROVED" }, { version: 1 }, { title: " " }]) {
     await api(owner, "post").send({ title: "QA", ...field }).expect(400);
@@ -93,15 +92,14 @@ test("SUB-01/02/03 CLS-03 API-02: submit atomically, withdraw and reuse the same
   for (const invalid of [
     { deadline: "2020-01-01T00:00:00Z" }, { deadline: "2099-02-30T10:00:00Z" },
     { deadline: "2099-01-01T09:00" }, { description: " " }, { requirements: null },
-    { workType: "HYBRID" }, { noExperienceRequired: "false" }, { status: "APPROVED" },
+    { workType: "HYBRID" }, { status: "APPROVED" },
   ]) await submit({ ...full, ...invalid }).expect(400);
   const draft = (await api(owner, "get", url)).body.internship;
   assert.equal(draft.title, "Draft");
   assert.equal(draft.description, null);
   assert.equal(draft.version, 1);
-  const pending = (await submit({ ...full, noExperienceRequired: false }).expect(200)).body.internship;
+  const pending = (await submit(full).expect(200)).body.internship;
   assert.equal(pending.status, "PENDING");
-  assert.equal(pending.noExperienceRequired, true);
   assert.deepEqual(pending.actions, ["withdraw"]);
   await submit(full).expect(409);
   await api(owner, "put", url).send({ version: 2, title: "Blocked" }).expect(409);

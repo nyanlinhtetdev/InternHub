@@ -25,12 +25,11 @@ const INTERNSHIP_SELECT = {
   companyName: true,
   location: true,
   workType: true,
-  noExperienceRequired: true,
   description: true,
   requirements: true,
   sourceUrl: true,
-  applicationLinkOrContact: true,
-  curatedById: true,
+  isAutoDeadline: true,
+  postedByAdminId: true,
   deadline: true,
   status: true,
   version: true,
@@ -41,7 +40,7 @@ const INTERNSHIP_SELECT = {
 
 const REVIEW_SELECT = {
   ...INTERNSHIP_SELECT,
-  curatedBy: { select: { role: true, isActive: true } },
+  postedByAdmin: { select: { role: true, isActive: true } },
   employer: {
     select: {
       id: true, companyName: true, verificationStatus: true,
@@ -553,7 +552,7 @@ async function listInternships({ status } = {}) {
 
   const now = new Date();
   return rows.map(row => {
-    const { employer, curatedBy, ...listing } = row;
+    const { employer, postedByAdmin, ...listing } = row;
     const approvalEligibility = publicationEligibility(row, row.version, now);
     return {
       ...listing,
@@ -609,6 +608,16 @@ function hasFeeIndicators(payload) {
   return false;
 }
 
+// Use the Myanmar calendar date, clamping month-end to the last valid day.
+function defaultListingExpiry(now) {
+  const offsetMs = 390 * 60_000;
+  const local = new Date(now.getTime() + offsetMs);
+  const year = local.getUTCFullYear();
+  const month = local.getUTCMonth() + 1;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(local.getUTCDate(), last), 23, 59) - offsetMs);
+}
+
 function validateCuratedInternshipPayload(payload, now = new Date()) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return { ok: false, message: "Invalid request body" };
@@ -621,17 +630,8 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
     };
   }
 
-  const requiredStrings = [
-    "title",
-    "companyName",
-    "location",
-    "description",
-    "requirements",
-    "sourceUrl",
-    "applicationLinkOrContact",
-    "deadline",
-  ];
-  const allowed = [...requiredStrings, "workType", "noExperienceRequired"];
+  const requiredStrings = ["title", "location", "description", "sourceUrl"];
+  const allowed = [...requiredStrings, "workType", "deadline"];
   if (Object.keys(payload).some(key => !allowed.includes(key))) {
     return { ok: false, message: "Unexpected internship fields" };
   }
@@ -646,56 +646,26 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
   }
 
   if (requestsFee(payload)) return { ok: false, message: "Recruitment or application fees are not allowed" };
-  // Bound the combined UTF-8 size of the three indexed values.
-  if (Buffer.byteLength(normalizeText(payload.title) + normalizeText(payload.companyName) + payload.sourceUrl.trim()) > 2400) {
-    return { ok: false, message: "Shorten the title, company name or source URL" };
+  // Bound the combined UTF-8 size of the indexed values.
+  if (Buffer.byteLength(normalizeText(payload.title) + payload.sourceUrl.trim()) > 2400) {
+    return { ok: false, message: "Shorten the title or source URL" };
   }
 
   if (!WORK_TYPES.includes(payload.workType)) {
     return { ok: false, message: "workType must be REMOTE or ONSITE" };
   }
 
-  if (typeof payload.noExperienceRequired !== "boolean") {
-    return {
-      ok: false,
-      message: "noExperienceRequired must be a boolean",
-    };
-  }
-
   if (!isValidHttpUrl(payload.sourceUrl)) {
     return { ok: false, message: "sourceUrl must be a valid http(s) URL" };
   }
 
-  const applicationLinkOrContact = payload.applicationLinkOrContact.trim();
-  const looksLikeUrlScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(applicationLinkOrContact);
-  const isHttpUrl = isValidHttpUrl(applicationLinkOrContact);
-  const isEmail = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(applicationLinkOrContact);
-  const isPhone = /^\+?[0-9() -]{7,24}$/.test(applicationLinkOrContact) &&
-    /^\d{7,15}$/.test(applicationLinkOrContact.replace(/\D/g, ""));
-  const isPlainContact =
-    !looksLikeUrlScheme &&
-    (isEmail || isPhone || (/^[\p{L}\p{N} .,'()+-]{5,200}$/u.test(applicationLinkOrContact) && /\p{L}/u.test(applicationLinkOrContact)));
-
-  if (looksLikeUrlScheme) {
-    if (!isHttpUrl) {
-      return {
-        ok: false,
-        message:
-          "applicationLinkOrContact must be a safe http(s) URL or valid contact information",
-      };
-    }
-  } else if (!isPlainContact) {
-    return {
-      ok: false,
-      message:
-        "applicationLinkOrContact must be a safe http(s) URL or valid contact information",
-    };
-  }
-
-  const deadline = new Date(payload.deadline);
-  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(payload.deadline) ||
+  const isAutoDeadline = payload.deadline == null || payload.deadline === "";
+  const value = isAutoDeadline ? defaultListingExpiry(now).toISOString() : payload.deadline;
+  if (typeof value !== "string") return { ok: false, message: "deadline must be a valid date" };
+  const deadline = new Date(value);
+  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ||
       Number.isNaN(deadline.getTime()) ||
-      !new Date(payload.deadline.slice(0, 10)).toISOString().startsWith(payload.deadline.slice(0, 10))) {
+      !new Date(value.slice(0, 10)).toISOString().startsWith(value.slice(0, 10))) {
     return { ok: false, message: "deadline must be a valid date" };
   }
   if (deadline <= now) {
@@ -706,14 +676,11 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
     ok: true,
     data: {
       title: payload.title.trim(),
-      companyName: payload.companyName.trim(),
       location: payload.location.trim(),
       workType: payload.workType,
-      noExperienceRequired: payload.noExperienceRequired,
       description: payload.description.trim(),
-      requirements: payload.requirements.trim(),
       sourceUrl: payload.sourceUrl.trim(),
-      applicationLinkOrContact,
+      isAutoDeadline,
       deadline,
     },
   };
@@ -721,10 +688,8 @@ function validateCuratedInternshipPayload(payload, now = new Date()) {
 
 function matchesCuratedDuplicate(data, item) {
   const title = normalizeText(data.title);
-  const companyName = normalizeText(data.companyName);
   return (
     normalizeText(item.title) === title &&
-    normalizeText(item.companyName) === companyName &&
     item.sourceUrl === data.sourceUrl
   );
 }
@@ -735,7 +700,7 @@ async function findDuplicateCuratedInternship(data, db = prisma) {
       sourceUrl: data.sourceUrl,
       status: { not: "DRAFT" },
     },
-    select: { id: true, title: true, companyName: true, sourceUrl: true },
+    select: { id: true, title: true, sourceUrl: true },
   });
 
   return candidates.find((item) => matchesCuratedDuplicate(data, item)) || null;
@@ -766,7 +731,7 @@ async function createCuratedInternship(payload, adminId) {
       if (match) return { ...duplicate, internship: { id: match.id } };
       if (data.deadline <= new Date()) return { ok: false, code: "VALIDATION_ERROR", message: "Deadline has passed" };
       const internship = await tx.internship.create({
-        data: { ...data, curatedById: adminId, status: "PENDING" }, select: INTERNSHIP_SELECT,
+        data: { ...data, postedByAdminId: adminId, status: "PENDING" }, select: INTERNSHIP_SELECT,
       });
       await tx.moderationLog.create({ data: {
         adminId, targetId: internship.id, targetType: "INTERNSHIP",
@@ -784,15 +749,16 @@ async function createCuratedInternship(payload, adminId) {
 }
 
 function publicationEligibility(row, version, now) {
-  if (row.curatedById == null) return evaluateEmployerApproval(row, version, now);
-  if (row.employerId !== null || row.curatedBy?.role !== "ADMIN" || !row.curatedBy.isActive ||
+  if (row.postedByAdminId == null) return evaluateEmployerApproval(row, version, now);
+  if (row.employerId !== null || row.postedByAdmin?.role !== "ADMIN" || !row.postedByAdmin.isActive ||
       row.status !== "PENDING" || row.version !== version || !(row.deadline instanceof Date) ||
       !Number.isFinite(row.deadline.getTime())) return { eligible: false, code: "PUBLICATION_BLOCKED" };
   if (row.deadline <= now) return { eligible: false, code: "EXPIRED" };
+  if (requestsFee(row)) return { eligible: false, code: "POSTING_POLICY_VIOLATION" };
   const result = validateCuratedInternshipPayload({
-    title: row.title, companyName: row.companyName, location: row.location, workType: row.workType,
-    noExperienceRequired: row.noExperienceRequired, description: row.description, requirements: row.requirements,
-    sourceUrl: row.sourceUrl, applicationLinkOrContact: row.applicationLinkOrContact, deadline: row.deadline.toISOString(),
+    title: row.title, location: row.location, workType: row.workType,
+    description: row.description,
+    sourceUrl: row.sourceUrl, deadline: row.deadline.toISOString(),
   }, now);
   return { eligible: result.ok, code: result.ok ? null : "POSTING_POLICY_VIOLATION" };
 }
@@ -837,8 +803,8 @@ function evaluateInternshipModeration(internship, action, now = new Date(), revi
       internship: { status: internship.status },
     };
     const owner = review?.owner;
-    if (!owner || owner.employerId !== internship.employerId || owner.curatedById !== internship.curatedById ||
-        (owner.employerId == null && owner.curatedById == null)) return blocked;
+    if (!owner || owner.employerId !== internship.employerId || owner.postedByAdminId !== internship.postedByAdminId ||
+        (owner.employerId == null && owner.postedByAdminId == null)) return blocked;
     if (!review.request.ok) return review.request;
     if (review.request.version !== internship.version) return versionConflict();
     const check = publicationEligibility(internship, review.request.version, now);
@@ -906,13 +872,13 @@ async function moderateInternship(id, action, { adminId, body }) {
     // A concurrent withdrawal/resubmission must be observed AFTER any lock wait.
     let owner;
     if (action === "APPROVE") {
-      [owner] = await tx.$queryRaw`SELECT "employerId", "curatedById" FROM "Internship" WHERE id = ${id}`;
+      [owner] = await tx.$queryRaw`SELECT "employerId", "postedByAdminId" FROM "Internship" WHERE id = ${id}`;
       if (owner?.employerId != null) {
         await tx.$queryRaw`SELECT id FROM "EmployerProfile" WHERE id = ${owner.employerId} FOR SHARE`;
         await tx.$queryRaw`SELECT id FROM "User" WHERE id =
           (SELECT "userId" FROM "EmployerProfile" WHERE id = ${owner.employerId}) FOR SHARE`;
-      } else if (owner?.curatedById != null) {
-        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${owner.curatedById} FOR SHARE`;
+      } else if (owner?.postedByAdminId != null) {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${owner.postedByAdminId} FOR SHARE`;
       }
       await tx.$queryRaw`SELECT id FROM "Internship" WHERE id = ${id} FOR UPDATE`;
     }
@@ -932,7 +898,7 @@ async function moderateInternship(id, action, { adminId, body }) {
     const updatedCount = await tx.internship.updateMany({
       where: {
         id, version, status: internship.status,
-        employerId: internship.employerId, curatedById: internship.curatedById,
+        employerId: internship.employerId, postedByAdminId: internship.postedByAdminId,
         ...(action === "APPROVE" ? { deadline: { gt: new Date() } } : {}),
       },
       data: { status: decision.nextStatus, version: { increment: 1 } },

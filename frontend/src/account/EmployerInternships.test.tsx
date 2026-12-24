@@ -10,7 +10,7 @@ const api = apiUrl + base
 const token = 'test.' + btoa(JSON.stringify({ userId: 3, sessionId: 'listing' })) + '.test'
 const draft = {
   id: 12, title: 'Developer', version: 4, displayStatus: 'DRAFT', status: 'DRAFT',
-  actions: ['edit', 'submit', 'delete'], deadline: null, noExperienceRequired: false,
+  actions: ['edit', 'submit', 'delete'], deadline: null,
 }
 const post = (status: string, actions: string[]) => ({ ...draft, status, displayStatus: status, actions })
 const detail = (internship: object) => HttpResponse.json({ success: true, internship })
@@ -179,7 +179,6 @@ test('SUB-01/02 API-02: validate, create once and reuse the saved version after 
     await user.type(screen.getByLabelText(label), value)
   }
   await user.selectOptions(screen.getByLabelText('Work type'), 'REMOTE')
-  expect(screen.queryByLabelText('No experience required')).not.toBeInTheDocument()
   fireEvent.change(screen.getByLabelText(/Deadline/), { target: { value: '2099-04-01T10:00' } })
   await user.click(button('Submit for Review'))
   await screen.findByText('Choose a different location')

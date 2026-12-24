@@ -55,7 +55,7 @@ function createContext(t) {
         },
       }),
       prisma.internship.deleteMany({
-        where: { OR: [{ id: { in: state.internships } }, { curatedById: { in: state.users } }] },
+        where: { OR: [{ id: { in: state.internships } }, { postedByAdminId: { in: state.users } }] },
       }),
       prisma.user.deleteMany({
         where: { id: { in: state.users } },
@@ -136,7 +136,6 @@ async function createInternship(ctx, overrides = {}) {
     companyName: "P5 Test Company",
     location: "Yangon",
     workType: "REMOTE",
-    noExperienceRequired: false,
     description: "Test description",
     requirements: "Test requirements",
     sourceUrl: `https://source.example.test/${suffix}`,

@@ -51,8 +51,7 @@ function blocked(code) {
 // Structured fee fields are never accepted. Also flag explicit demands in
 // free text for manual correction; third-party terms still need human review.
 function requestsFee(row) {
-  const text = [row.title, row.companyName, row.description, row.requirements, row.location,
-    row.applicationLinkOrContact].join(" ").normalize("NFKC").replace(/\s+/g, " ")
+  const text = [row.title, row.companyName, row.description, row.requirements, row.location].join(" ").normalize("NFKC").replace(/\s+/g, " ")
     .replace(/\bno (?:(?:application|recruitment|registration|processing|placement|training|interview) )?(?:fees?|payment|deposit)\b/gi, "");
   return /\b(?:application|recruitment|registration|processing|placement|training|interview)[ -]fees?\b|\bpay(?:ment)? (?:\S+ ){0,3}to apply\b|\b(?:deposit|payment|fees?) (?:is )?required\b|\bfees?\s*[:=]\s*\S/i.test(text);
 }
@@ -72,7 +71,7 @@ function evaluateReviewedTransition(row, action, reviewedVersion, now = new Date
   const profile = row.employer;
   // Internship.employerId references the profile, not the account userId.
   if (!positiveInt(row.employerId) || profile?.id !== row.employerId ||
-      row.sourceUrl != null || row.curatedById != null || row.applicationLinkOrContact != null) {
+      row.sourceUrl != null || row.postedByAdminId != null) {
     return blocked("PUBLICATION_BLOCKED");
   }
   if (profile.verificationStatus !== "APPROVED") return blocked("EMPLOYER_NOT_APPROVED");
@@ -83,7 +82,7 @@ function evaluateReviewedTransition(row, action, reviewedVersion, now = new Date
   if (text.some(value => typeof value !== "string" || !value.trim()) || !WORK_TYPES.includes(row.workType)) {
     return blocked("INCOMPLETE_LISTING");
   }
-  if (row.noExperienceRequired !== true || requestsFee(row)) return blocked("POSTING_POLICY_VIOLATION");
+  if (requestsFee(row)) return blocked("POSTING_POLICY_VIOLATION");
   // Prisma returns Date instances. Reject malformed data rather than coercing it.
   if (!(row.deadline instanceof Date) || !Number.isFinite(row.deadline.getTime())) {
     return blocked("INCOMPLETE_LISTING");

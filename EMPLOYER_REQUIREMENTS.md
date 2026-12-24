@@ -162,7 +162,7 @@ Each checkbox describes observable behavior. Check it when the behavior works an
 - [x] **DFT-02** `/employer/internships/:id/edit` loads an owned draft. Saving and reopening preserves the entered values. Direct edit URLs for other states show the current status and safe next action.
 - [x] **DFT-03** The owner can delete a draft after confirmation. Cancel keeps it. Published, closed and submitted listings cannot be permanently deleted by employers.
 - [ ] **DFT-04** Drafts never appear in job seeker searches, public details, saved-listing content or the admin review queue.
-- [x] **SUB-01** Submission requires current company approval, title, location, supported work type, description, requirements and a future deadline. The server sets noExperienceRequired to true for employer posts. Omit the checkbox. Display field errors without losing input.
+- [x] **SUB-01** Submission requires current company approval, title, location, supported work type, description, requirements and a future deadline. Display field errors without losing input.
 - [x] **SUB-02** Validate again on the server. Save valid content and transition to `PENDING` together. Submitting directly from creation must not leave duplicate listings. Interpret input in Myanmar time (Asia/Yangon, UTC+06:30), store the corresponding UTC instant and display deadlines in Myanmar time on every device.
 - [x] **SUB-03** Pending listings show Withdraw & Edit. Explain that the listing leaves the review queue and requires resubmission. Cancel does nothing. Only open the editor after the server confirms withdrawal to `DRAFT`.
 - [x] **SUB-04** Revise & Edit returns a rejected listing to draft. Resubmission follows the same validation and review rules as a new submission.

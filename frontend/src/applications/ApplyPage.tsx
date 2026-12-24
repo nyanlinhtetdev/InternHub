@@ -24,12 +24,12 @@ import {
 type InternshipItem = {
   id: number;
   title: string;
-  companyName?: string;
+  companyName?: string | null;
   location?: string | null;
   workType?: string | null;
   deadline?: string | null;
   sourceUrl?: string | null;
-  applicationLinkOrContact?: string | null;
+  isAutoDeadline?: boolean;
   status: string;
   available: boolean;
 };
@@ -81,7 +81,7 @@ export default function ApplyPage({ session }: { session: Session }) {
         );
         if (!live) return;
         setItem(item);
-        if (item.sourceUrl != null || item.applicationLinkOrContact != null) return;
+        if (item.sourceUrl != null) return;
         const [cvRes, existingMatch] = await Promise.all([
           request<{ uploaded: boolean }>("/profile/cv/status", "GET", undefined, session.token),
           findMyApplicationForInternship(session.token, numericId).catch(() => null),
@@ -201,13 +201,13 @@ export default function ApplyPage({ session }: { session: Session }) {
                 {item.deadline && (
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays size={15} aria-hidden="true" />
-                    Deadline: {formatDeadline(item.deadline)}
+                    {item.isAutoDeadline ? "Listing expires" : "Deadline"}: {formatDeadline(item.deadline)}
                   </span>
                 )}
               </div>
             </section>
 
-            {item.sourceUrl != null || item.applicationLinkOrContact != null ? (
+            {item.sourceUrl != null ? (
               <section className={panel + " space-y-4 p-6"}>
                 <h2 className="text-lg font-bold">External application</h2>
                 <p className="text-sm leading-6 text-slate-600">

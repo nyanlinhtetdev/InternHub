@@ -251,15 +251,11 @@ export default function AdminInternships({ token }: Props) {
                       ) : null}
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
-                      {internship.companyName || "Company not provided"} · {internship.location || "Location not provided"} · {internship.workType || "Work type not provided"}
+                      {internship.companyName || "External listing"} · {internship.location || "Location not provided"} · {internship.workType || "Work type not provided"}
                     </p>
                     <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                       <div>
-                        <dt className="text-slate-500">Experience requirement</dt>
-                        <dd className="font-medium text-slate-900">{internship.noExperienceRequired ? "No experience required" : "Experience required"}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Deadline</dt>
+                        <dt className="text-slate-500">{internship.isAutoDeadline ? "Listing expires" : "Deadline"}</dt>
                         <dd className={`font-medium ${expired ? "text-red-700" : "text-slate-900"}`}>
                           <CalendarClock size={13} className="mr-1 inline" />
                           {internship.deadline && Number.isFinite(Date.parse(internship.deadline)) ? formatDeadline(internship.deadline) : "—"}{expired ? " (expired)" : ""}
@@ -269,27 +265,21 @@ export default function AdminInternships({ token }: Props) {
                         <dt className="text-slate-500">Original source URL</dt>
                         <dd className="font-medium text-slate-900"><SourceLink url={internship.sourceUrl} /></dd>
                       </div>
-                      {internship.applicationLinkOrContact && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-slate-500">Application link or contact</dt>
-                          <dd><SourceLink url={internship.applicationLinkOrContact} /></dd>
-                        </div>
-                      )}
                       <div className="sm:col-span-2">
                         <dt className="text-slate-500">Description</dt>
                         <dd className="whitespace-pre-wrap text-slate-800">{internship.description?.trim() || <span className="text-slate-400">Not provided</span>}</dd>
                       </div>
-                      <div className="sm:col-span-2">
+                      {(!internship.postedByAdminId || internship.requirements) && <div className="sm:col-span-2">
                         <dt className="text-slate-500">Requirements</dt>
                         <dd className="whitespace-pre-wrap text-slate-800">{internship.requirements?.trim() || <span className="text-slate-400">Not provided</span>}</dd>
-                      </div>
+                      </div>}
                       <div>
                         <dt className="text-slate-500">Version</dt>
                         <dd className="font-medium text-slate-900">{versionLabel(internship.version)}</dd>
                       </div>
                       <div>
                         <dt className="text-slate-500">Ownership</dt>
-                        <dd className="font-medium text-slate-900">{internship.curatedById ? `Curated by admin #${internship.curatedById}` : ownershipLabel(internship.employerId)}</dd>
+                        <dd className="font-medium text-slate-900">{internship.postedByAdminId ? `Posted by admin #${internship.postedByAdminId}` : ownershipLabel(internship.employerId)}</dd>
                       </div>
                     </dl>
                   </div>
@@ -348,7 +338,7 @@ export default function AdminInternships({ token }: Props) {
                   {confirm.action === "approve" ? "Publish this internship to students?" : confirm.action === "reject" ? "Reject internship?" : confirm.action === "close" ? "Close internship?" : "Remove internship listing?"}
                 </h3>
                 <p className="mt-1 text-sm text-slate-600">
-                  {confirm.internship.title} · {confirm.internship.companyName} · {versionLabel(confirm.internship.version)}
+                  {confirm.internship.title} · {confirm.internship.companyName || "External listing"} · {versionLabel(confirm.internship.version)}
                 </p>
               </div>
               <button type="button" onClick={() => !busyKey && setConfirm(null)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">

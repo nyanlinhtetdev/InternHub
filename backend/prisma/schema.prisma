@@ -41,7 +41,7 @@ model User {
   reports                Report[]                 @relation("ReportReporter")
   resolvedReports        Report[]                 @relation("ReportResolvedBy")
   moderationLogs         ModerationLog[]          @relation("ModerationLogAdmin")
-  curatedInternships     Internship[]             @relation("InternshipCurator")
+  adminPostedInternships     Internship[]             @relation("AdminPostedInternships")
   emailVerifiedAt        DateTime?
   emailVerificationToken EmailVerificationToken?
 }
@@ -109,18 +109,17 @@ enum WorkType {
 model Internship {
   id                   Int              @id @default(autoincrement())
   title                String
-  companyName          String
+  companyName          String?
   // PostgreSQL enforces completeness outside DRAFT (Internship_complete_unless_draft).
   location             String?
   workType             WorkType?
-  noExperienceRequired Boolean          @default(false)
   description          String?
   requirements         String?
   sourceUrl            String?
-  // Both null on pre-migration rows. Null employerId alone never proves curation.
-  curatedById          Int?
-  applicationLinkOrContact String?
-  curatedBy            User? @relation("InternshipCurator", fields: [curatedById], references: [id], onDelete: Restrict)
+  // Legacy rows can have neither an employer nor an admin.
+  postedByAdminId      Int?
+  isAutoDeadline       Boolean          @default(false)
+  postedByAdmin        User? @relation("AdminPostedInternships", fields: [postedByAdminId], references: [id], onDelete: Restrict)
   deadline             DateTime?
   status               InternshipStatus @default(PENDING)
   version              Int              @default(1)

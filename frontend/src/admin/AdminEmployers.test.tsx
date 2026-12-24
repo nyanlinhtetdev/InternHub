@@ -269,7 +269,7 @@ test('a terminal 401 on an admin action clears the session and leaves the protec
   await user.click(await screen.findByRole('button', { name: 'Deactivate' }))
   await user.type(screen.getByRole('textbox'), 'review')
   await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }))
-  await screen.findByText('Welcome back')
+  await screen.findByRole('button', { name: 'Sign in' })
   expect(location.pathname).toBe('/login')
   expect(screen.queryByText(/private server details|Acme Co/)).toBeNull()
 })

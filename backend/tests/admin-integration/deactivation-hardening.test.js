@@ -226,14 +226,13 @@ test("EMP-H5: unsafe and fee-bearing posts fail validation; valid creation canno
   const ctx = createContext(t);
   const admin = await createAdmin(ctx);
   const payload = {
-    title: "Curated example", companyName: "Sample", location: "Yangon", workType: "REMOTE",
-    description: "Build apps", requirements: "JS", deadline: "2099-01-01T00:00:00Z",
-    sourceUrl: `https://example.test/${admin.id}`, applicationLinkOrContact: "jobs@example.test",
-    noExperienceRequired: true,
+    title: "Curated example", location: "Yangon", workType: "REMOTE",
+    description: "Build apps",
+    sourceUrl: `https://example.test/${admin.id}`,
   };
   const send = changes => authed.post("/api/admin/internships", admin.token).send({ ...payload, ...changes });
   for (const invalid of [
-    { sourceUrl: "javascript:alert(1)" }, { applicationLinkOrContact: "data:text/plain,test" },
+    { sourceUrl: "javascript:alert(1)" }, { sourceUrl: "data:text/plain,test" },
     { recruitmentFee: 1 }, { applicationFee: true },
   ]) {
     const result = await send(invalid).expect(400);
@@ -243,5 +242,6 @@ test("EMP-H5: unsafe and fee-bearing posts fail validation; valid creation canno
   assert.equal(await prisma.moderationLog.count({ where: { adminId: admin.id } }), 0);
   const { body } = await send({}).expect(201);
   assert.equal(body.internship.status, "PENDING");
+  assert.equal(body.internship.isAutoDeadline, true);
   assert.equal(await prisma.internship.count({ where: { sourceUrl: payload.sourceUrl, status: "APPROVED" } }), 0);
 });

@@ -1,3 +1,4 @@
+import { formatDeadline } from "../deadline";
 import { useEffect, useState } from "react";
 import AdminDialog from "./AdminDialog";
 import {
@@ -290,7 +291,7 @@ export default function AdminReports({ token }: Props) {
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">
-                    {(report.internship?.title || "Unknown internship")} · {(report.internship?.companyName || "Unknown company")}
+                    {(report.internship?.title || "Unknown internship")} · {(report.internship?.companyName || "External listing")}
                   </p>
                   <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                     <div>
@@ -386,9 +387,9 @@ export default function AdminReports({ token }: Props) {
                 </div>
                 <dl className="grid gap-3 sm:grid-cols-2">
                   <div><dt className="text-slate-500">Internship</dt><dd className="font-medium text-slate-900">{detail.internship?.title || "Unknown internship"}</dd></div>
-                  <div><dt className="text-slate-500">Company</dt><dd className="font-medium text-slate-900">{detail.internship?.companyName || "Unknown company"}</dd></div>
+                  <div><dt className="text-slate-500">Company</dt><dd className="font-medium text-slate-900">{detail.internship?.companyName || "External listing"}</dd></div>
                   <div><dt className="text-slate-500">Internship status</dt><dd className="font-medium text-slate-900">{detail.internship?.status || "—"}</dd></div>
-                  <div><dt className="text-slate-500">Deadline</dt><dd className="font-medium text-slate-900">{formatAdminDate(detail.internship?.deadline)}</dd></div>
+                  <div><dt className="text-slate-500">{detail.internship?.isAutoDeadline ? "Listing expires" : "Deadline"}</dt><dd className="font-medium text-slate-900">{detail.internship?.deadline ? formatDeadline(detail.internship.deadline) : "Not provided"}</dd></div>
                   <div className="sm:col-span-2"><dt className="text-slate-500">Source URL</dt><dd className="font-medium text-slate-900"><SourceLink url={detail.internship?.sourceUrl} /></dd></div>
                   <div><dt className="text-slate-500">Reporter</dt><dd className="font-medium text-slate-900">{detail.reporter?.name?.trim() || "Unknown reporter"}</dd></div>
                   <div><dt className="text-slate-500">Created</dt><dd className="font-medium text-slate-900">{formatAdminDate(detail.createdAt)}</dd></div>
