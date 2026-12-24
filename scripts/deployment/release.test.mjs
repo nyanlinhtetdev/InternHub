@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -25,7 +25,7 @@ function fixture(t) {
     });
   };
   const json = file => JSON.parse(readFileSync(join(cwd, file), "utf8"));
-  return { run, web, json };
+  return { run, web, json, cwd };
 }
 
 function passed(result) {
@@ -45,6 +45,21 @@ test("publish, validate and package a prebuilt SPA with the production API proxy
   assert.match(run("publish", ["--verify"]).stderr, /changed after publication/);
   rmSync(join(web, "assets/app.js"));
   assert.match(run("publish").stderr, /Missing compiled/);
+});
+
+test("Vercel preflight creates the configured frontend root and keeps prebuilt output at the deployment root", t => {
+  const { run, cwd } = fixture(t);
+  passed(run("publish"));
+  const check = rootDirectory => run("deploy-vercel", ["--check"], `
+    globalThis.fetch = async () => Response.json({
+      id: "prj_example", accountId: "team_example", rootDirectory: ${JSON.stringify(rootDirectory)}
+    });
+  `);
+  passed(check(null));
+  passed(check("frontend"));
+  assert.ok(statSync(join(cwd, "web-deploy/frontend")).isDirectory());
+  assert.equal(readFileSync(join(cwd, "web-deploy/.vercel/output/static/assets/app.js"), "utf8"), "demo");
+  assert.match(check("backend").stderr, /Unexpected Vercel Root Directory/);
 });
 
 test("Render deploys only the tested revision and rejects a mismatched or failed deployment", t => {

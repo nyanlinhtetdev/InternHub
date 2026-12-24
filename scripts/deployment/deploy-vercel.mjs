@@ -28,6 +28,13 @@ const token = required("VERCEL_TOKEN");
 const info = await api("https://api.vercel.com/v9/projects/" + encodeURIComponent(project) +
   "?teamId=" + encodeURIComponent(org), token);
 if (info.id !== project || info.accountId !== org) throw new Error("Unexpected Vercel project");
+// Vercel validates the project root even when --prebuilt reads .vercel/output from cwd.
+const root = (info.rootDirectory ?? "").replace(/^\.\//, "").replace(/\/$/, "");
+if (root === "frontend") {
+  mkdirSync(resolve(dir, "frontend"), { recursive: true });
+} else if (root && root !== ".") {
+  throw new Error("Unexpected Vercel Root Directory. Expected frontend or the repository root.");
+}
 const previous = info.targets?.production;
 if (previous?.id) summary("Previous Vercel deployment: " + previous.id);
 if (process.argv[2] === "--check") process.exit(0);
