@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
-  BriefcaseBusiness, Building2, GraduationCap, LayoutDashboard,
+  BriefcaseBusiness, Building2, LayoutDashboard,
   LogOut, Menu, Settings, X, CircleCheck, ChartNoAxesColumnIncreasing,
 } from "lucide-react";
 import { request } from "./api";
+import BrandMark from "../components/BrandMark";
 
 const sections = [
   { path: "dashboard", label: "Overview", icon: LayoutDashboard },
@@ -28,7 +29,7 @@ function Navigation({ signOut, current, company }: { signOut: () => void; curren
       <div className="flex items-center justify-between px-5 py-4 md:hidden">
         <Link to="/employer/dashboard" onClick={() => setOpen(false)}
           className="flex items-center gap-2 text-xl font-bold tracking-tight">
-          <span className="rounded-xl bg-indigo-700 p-2 text-white"><GraduationCap aria-hidden /></span>
+          <BrandMark />
           InternHub
         </Link>
         <button ref={toggle} type="button" aria-label="Menu" aria-expanded={open}

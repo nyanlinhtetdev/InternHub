@@ -1,4 +1,5 @@
 import PasswordStrength from "./PasswordStrength";
+import BrandMark from "../components/BrandMark";
 import { request, ApiError, type Session } from "./api";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -227,7 +228,7 @@ export default function AccountForm({
       : GraduationCap;
   return (
     <main className={login ? "login-page" : "min-h-dvh grid place-items-center px-4 py-9"}>
-      {login && <header className="login-header"><Link to="/" className="login-brand"><span className="grid size-14 place-items-center rounded-2xl bg-cyan-700 text-white"><GraduationCap size={31} aria-hidden="true" /></span> InternHub</Link><nav aria-label="Main navigation"><Link to="/register" className="login-join">Join now</Link></nav></header>}
+      {login && <header className="login-header"><Link to="/" className="login-brand"><BrandMark className="h-14 w-20" /> InternHub</Link><nav aria-label="Main navigation"><Link to="/register" className="login-join">Join now</Link></nav></header>}
       <div className={login ? "login-layout" : "contents"}>
       <section className={login ? "login-content" : "card w-full max-w-md text-center"}>
         {!login && <div className="mx-auto mb-5 grid size-14 place-items-center bg-cyan-700 text-white rounded-2xl">

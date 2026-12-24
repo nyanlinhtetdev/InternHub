@@ -3,13 +3,14 @@ import { useContext, useEffect, useState, type FormEvent, type ReactNode } from 
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, Bookmark, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft,
-  ChevronRight, FileText, GraduationCap, Home, LogOut, MapPin, Search, UserRound, Moon, Sun,
+  ChevronRight, FileText, Home, LogOut, MapPin, Search, UserRound, Moon, Sun,
 } from "lucide-react";
 import { logoutUser, request, type Session } from "../account/api";
 import ApplyButton from "../applications/ApplyButton";
 import { loadMyApplicationMap, safeHttpUrl, type ApplicationStatus } from "../applications/api";
 import "./discovery-responsive.css";
 import { ThemeContext } from "../theme";
+import BrandMark from "../components/BrandMark";
 
 type Item = {
   id: number; title: string; companyName?: string | null; location?: string; workType?: string;
@@ -68,7 +69,7 @@ export function DiscoveryHeader({ session }: Props) {
     <header className="border-b border-slate-200 bg-white">
       <nav aria-label="Main navigation" className={"mx-auto max-w-7xl px-4 py-3 md:px-6 " + (session?.user.role === "USER" ? "ih-discovery-nav" : "flex flex-wrap items-center gap-3")}>
         <Link to="/" className="ih-nav-brand flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
-          <span className="grid size-9 place-items-center rounded-xl bg-cyan-700 text-white"><GraduationCap size={23} /></span>InternHub
+          <BrandMark />InternHub
         </Link>
         {session?.user.role === "USER" ? <>
           <div className="ih-nav-search min-w-0"><SearchBox compact /></div>
