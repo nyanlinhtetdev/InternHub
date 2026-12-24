@@ -9,6 +9,7 @@
 .ih-nav-brand { grid-area: brand; justify-self: start; }
 .ih-nav-search { grid-area: search; }
 .ih-nav-tabs { grid-area: tabs; }
+.ih-nav-tabs { flex-wrap: wrap; }
 .ih-nav-account { grid-area: account; justify-self: end; }
 
 .ih-home-grid {
@@ -66,7 +67,7 @@
   .ih-profile-avatar { width: 4rem; height: 4rem; margin-top: -2rem; }
 }
 
-@media (min-width: 60rem) {
+@media (min-width: 80rem) {
   .ih-discovery-nav {
     grid-template-columns: auto minmax(10rem, 20rem) minmax(0, 1fr) auto;
     grid-template-areas: "brand search tabs account";

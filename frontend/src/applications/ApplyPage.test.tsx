@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, type RequestHandler } from "msw";
 import { expect, test } from "vitest";
 import { apiUrl, server } from "../test/server";
 import App from "../App";
@@ -18,7 +18,7 @@ const listing = {
   available: true,
 };
 
-function setupUser(cvUploaded: boolean, item = listing) {
+function setupUser(cvUploaded: boolean, item = listing, overrides: RequestHandler[] = []) {
   server.use(
     http.post(apiUrl + "/auth/restore", () =>
       HttpResponse.json({
@@ -35,6 +35,7 @@ function setupUser(cvUploaded: boolean, item = listing) {
       HttpResponse.json({ success: true, items: [], total: 0, page: 1, pageSize: 10 })
     )
   );
+  server.use(...overrides);
   window.history.replaceState(null, "", "/internships/12/apply");
   render(<App />);
   return userEvent.setup();
@@ -42,11 +43,12 @@ function setupUser(cvUploaded: boolean, item = listing) {
 
 test("curated apply uses only the listing, even when internal application services are unavailable", async () => {
   const curated = { ...listing, sourceUrl: "https://source.example.test" };
-  setupUser(false, curated);
   let internalRequests = 0;
   const unavailable = () => { internalRequests++; return new HttpResponse(null, { status: 503 }); };
-  server.use(http.get(apiUrl + "/profile/cv/status", unavailable), http.get(apiUrl + "/applications", unavailable));
-  expect(await screen.findByRole("link", { name: "Apply at source" })).toHaveAttribute("href", curated.sourceUrl);
+  setupUser(false, curated, [http.get(apiUrl + "/profile/cv/status", unavailable), http.get(apiUrl + "/applications", unavailable)]);
+  await screen.findByRole("navigation", { name: "Main navigation" });
+  await screen.findByRole("heading", { name: "External application" });
+  expect(screen.getByRole("link", { name: "Apply at source" })).toHaveAttribute("href", curated.sourceUrl);
   expect(internalRequests).toBe(0);
   expect(screen.queryByRole("button", { name: /submit application/i })).toBeNull();
 });

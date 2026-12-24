@@ -13,6 +13,8 @@ import ApplyPage from "./applications/ApplyPage";
 import MyApplicationsPage from "./applications/MyApplicationsPage";
 import ApplicationDetailPage from "./applications/ApplicationDetailPage";
 import { useAccountRoutes } from "./account/routes";
+import CareerPreparation from "./career/CareerPreparation";
+import AssistantDemo from "./assistant/AssistantDemo";
 
 function App() {
   const { routes, session, loading } = useAccountRoutes();
@@ -63,6 +65,7 @@ function App() {
         <Route path="/applications" element={isUser ? <MyApplicationsPage session={session} /> : restricted} />
         <Route path="/applications/:id" element={isUser ? <ApplicationDetailPage session={session} /> : restricted} />
         <Route path="/saved" element={isUser ? <Saved session={session} /> : restricted} />
+        <Route path="/career-preparation" element={isUser ? <CareerPreparation key={session.user.email} session={session} /> : restricted} />
 
         {routes}
 
@@ -71,6 +74,7 @@ function App() {
           element={<Navigate to="/" replace />}
         />
       </Routes>
+      {(!session || isUser) && <AssistantDemo key={session?.user.id ?? session?.user.email ?? "guest"} session={session} />}
       </ThemeContext.Provider>
     </BrowserRouter>
   );

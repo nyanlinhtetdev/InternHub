@@ -3,13 +3,15 @@ import { useContext, useEffect, useState, type FormEvent, type ReactNode } from 
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, Bookmark, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft,
-  ChevronRight, FileText, Home, LogOut, MapPin, Search, UserRound, Moon, Sun,
+  ChevronRight, FileText, Home, LogOut, MapPin, Search, UserRound, Moon, Sun, BookOpen,
 } from "lucide-react";
 import { logoutUser, request, type Session } from "../account/api";
 import ApplyButton from "../applications/ApplyButton";
 import { loadMyApplicationMap, safeHttpUrl, type ApplicationStatus } from "../applications/api";
 import "./discovery-responsive.css";
 import { ThemeContext } from "../theme";
+import InterviewDaySidebar from "../career/InterviewDaySidebar";
+import LandingExperience from "./LandingExperience";
 import BrandMark from "../components/BrandMark";
 
 type Item = {
@@ -72,11 +74,14 @@ export function DiscoveryHeader({ session }: Props) {
           <BrandMark />InternHub
         </Link>
         {session?.user.role === "USER" ? <>
-          <div className="ih-nav-search min-w-0"><SearchBox compact /></div>
+          <div className="ih-nav-search flex min-w-0 items-center gap-2">
+            <SearchBox compact />
+            <button type="button" className="nav-theme-toggle" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
+          </div>
           <div className="ih-nav-tabs flex min-w-0 items-center gap-1">
             <NavLink end to="/" className={tab}><Home size={18} /><span>Home</span></NavLink>
-            <button type="button" className="nav-theme-toggle" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
             <NavLink to="/internships" className={tab}><BriefcaseBusiness size={18} /><span>Internships</span></NavLink>
+            <NavLink to="/career-preparation" className={tab}><BookOpen size={18} /><span>Interview Preparation</span></NavLink>
           </div>
           <details className="ih-nav-account relative">
             <summary className="flex cursor-pointer list-none items-center gap-1 rounded-xl p-1.5 hover:bg-slate-100 [&::-webkit-details-marker]:hidden" aria-label="Account menu">
@@ -93,7 +98,7 @@ export function DiscoveryHeader({ session }: Props) {
             </div>
           </details>
         </> : <div className="ml-auto flex items-center gap-3">
-          {session ? <Link to={session.user.role === "ADMIN" ? "/admin" : "/employer/dashboard"} className={secondary}>My account</Link> : <><Link to="/login" className="font-semibold text-slate-700">Login</Link><Link to="/register" className={button}>Sign up</Link></>}
+          {session ? <Link to={session.user.role === "ADMIN" ? "/admin" : "/employer/dashboard"} className={secondary}>My account</Link> : <><button type="button" className="nav-theme-toggle" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button><Link to="/login" className="font-semibold text-slate-700">Login</Link><Link to="/register" className={button}>Sign up</Link></>}
         </div>}
       </nav>
     </header>
@@ -212,6 +217,7 @@ export function HomeDashboard({ session }: { session: Session }) {
         <section className={panel + " p-5"}><h2 className="font-bold">Explore internships</h2><div className="mt-3 space-y-2">
           {[["Remote opportunities", "workType=REMOTE"], ["Onsite opportunities", "workType=ONSITE"]].map(([label, q]) => <Link key={q} to={"/internships?" + q} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 hover:bg-cyan-50 hover:text-cyan-700">{label}<ChevronRight size={16} className="shrink-0" /></Link>)}
         </div></section>
+        <InterviewDaySidebar session={session} language="en" />
       </aside>
     </div>
   </Shell>;
@@ -344,5 +350,5 @@ export function Details({ session }: Props) {
   </div></Shell>;
 }
 export function Landing({ session }: Props) {
-  return <Shell session={session}><section className="mx-auto max-w-3xl py-24 text-center"><h1 className="text-4xl font-extrabold md:text-6xl">Discover your first <span className="text-cyan-700">internship</span> with InternHub</h1><p className="mx-auto mt-6 max-w-xl text-lg text-slate-600">Find internship opportunities in Myanmar and take the first step toward your career.</p><div className="mt-8 flex flex-wrap justify-center gap-4">{session ? <Link to="/employer/dashboard" className={button}>Employer dashboard</Link> : <><Link to="/login" className={button}>Log in to find internships</Link><Link to="/register" className={secondary}>Create account</Link></>}</div></section></Shell>;
+  return <LandingExperience header={<DiscoveryHeader session={session} />} />;
 }

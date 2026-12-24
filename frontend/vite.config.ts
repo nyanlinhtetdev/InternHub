@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // Each jsdom worker loads the full app; avoid CPU/memory contention in full runs.
+    maxWorkers: 4,
   },
   devtools: {
     // Remove this apply property to enable devtools for build as well
