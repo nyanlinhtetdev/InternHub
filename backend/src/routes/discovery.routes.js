@@ -2,6 +2,7 @@ const express = require("express");
 const prisma = require("../config/prisma");
 const { protect } = require("../middleware/auth.middleware");
 const { authorizeRoles } = require("../middleware/role.middleware");
+const { searchFilters } = require("../services/discoverySearch.service");
 const router = express.Router();
 const saved = express.Router();
 // Keep curated listings visible. Deactivated companies retain their listings privately.
@@ -21,7 +22,7 @@ router.use(protect,authorizeRoles("USER"));
 router.get("/", safe(async (req,res) => {
  const {title, location, workType, page = "1"} = req.query;
  if (![title,location,workType,page].every(v => v === undefined || typeof v === "string") || !/^\d+$/.test(page) || +page < 1 || +page > 100000 || (workType && !["REMOTE","ONSITE"].includes(workType))) return res.status(400).json({success:false,message:"Invalid filters"});
- const where = {...active(), ...visibleCompany, ...(title && {title:{contains:title.trim(),mode:"insensitive"}}), ...(location && {location:{contains:location.trim(),mode:"insensitive"}}), ...(workType && {workType})};
+ const where = {...active(), ...visibleCompany, ...searchFilters({ title, location, workType })};
  const [items,total] = await prisma.$transaction([prisma.internship.findMany({where,select,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(+page-1)*9,take:9}),prisma.internship.count({where})]);
  ok(res,{items:items.map(availability),total,page:+page,pageSize:9});
 }));
