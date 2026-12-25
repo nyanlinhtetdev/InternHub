@@ -28,7 +28,7 @@ it("submits keyword searches from both the filters and header and updates result
   await screen.findByRole("heading", { name: "1 internship found" });
   expect(screen.getAllByText("AI/ML Engineer Intern").length).toBeGreaterThan(0);
   await actions.type(screen.getByLabelText("Search by internship title"), "Design");
-  await actions.click(screen.getByRole("button", { name: "Search", exact: true }));
+  await actions.click(screen.getByRole("button", { name: "Search" }));
   await screen.findByText("No matching internships. Try changing your filters.");
   expect(queries).toEqual(["", "AI Engineer", "Design"]);
 });
