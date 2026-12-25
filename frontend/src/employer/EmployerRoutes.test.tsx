@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
 import App from '../App'
 import { apiUrl, server, unexpected } from '../test/server'
+import { analyticsFixture } from '../test/analytics'
 
 const profile = {
   companyName: 'River Labs', contactName: 'May Lin', email: 'may@example.test',
@@ -260,7 +261,7 @@ test('NAV-02: signed-out visitors still see the public landing page', async () =
   await at('/')
 })
 
-test('DASH-01/02/03: verified dashboard links to recent details and analytics shows five counts', async () => {
+test('DASH-01/02/03: dashboard links to details and analytics loads application performance', async () => {
   employer()
   const counts = { active: 7, pending: 3, drafts: 4, closed: 2, expired: 1 }
   const recent = Array.from({ length: 5 }, (_, i) => ({
@@ -282,13 +283,12 @@ test('DASH-01/02/03: verified dashboard links to recent details and analytics sh
   expect(screen.getByText('1 awaiting review')).toBeVisible()
   expect(screen.getByText('Jo Tan').closest('a')).toHaveAttribute('href', '/employer/internships/30/applicants?application=15')
 
+  server.use(http.get(apiUrl + '/employer/analytics', () => HttpResponse.json({ success: true, ...analyticsFixture })))
   await userEvent.setup().click(link('Analytics'))
   await at('/employer/analytics')
-  await screen.findByRole('heading', { name: 'Internships by status' })
-  for (const [label, count] of Object.entries(counts)) {
-    const term = screen.getByText(new RegExp('^' + label, 'i'), { selector: 'dt' })
-    expect(term.nextElementSibling).toHaveTextContent(String(count))
-  }
+  await screen.findByRole('heading', { name: 'Internship performance' })
+  expect(screen.getByRole('img', { name: '8 applications in this period' })).toBeVisible()
+  expect(screen.getAllByRole('link', { name: 'View applicants →' })[0]).toHaveAttribute('href', '/employer/internships/30/applicants')
 })
 
 test('DASH-03 UI-01: dashboard loading, failure, retry and empty state', async () => {

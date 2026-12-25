@@ -19,6 +19,20 @@ async function respond(res, operation) {
 
 exports.getProfile = (req, res) => respond(res, () => service.getProfile(req.user.id));
 
+exports.previewProfile = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const preview = require("../services/companyProfile.service");
+  try {
+    const result = await preview.previewCompany(req.user.id, req.query);
+    if (!result) return res.status(404).json({ success: false, message: "Company profile unavailable." });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    if (error instanceof preview.CompanyProfileError) return res.status(400).json({ success: false, message: error.message });
+    console.error("Company preview failed", error.name);
+    return res.status(500).json({ success: false, message: "Unable to load company preview." });
+  }
+};
+
 const required = ["companyName", "companyAddress", "companyWebsite", "contactName"];
 const allowed = new Set([...required, "registrationNumber"]);
 

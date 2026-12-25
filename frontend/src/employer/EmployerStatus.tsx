@@ -7,12 +7,13 @@ import {
   CircleHelp,
   KeyRound,
   ChevronRight,
-  MapPin, Pencil,
+  MapPin, Pencil, Eye,
 } from "lucide-react";
 
 import { useEffect, useRef, useState } from "react";
 import { request, type Session } from "../account/api";
-import EmployerDashboard, { EmployerAnalytics, type Dashboard } from "./EmployerDashboard";
+import EmployerDashboard, { type Dashboard } from "./EmployerDashboard";
+import EmployerAnalytics from "./EmployerAnalytics";
 import CompanyEditor, { type Company } from "./CompanyEditor";
 
 type Props = {
@@ -67,7 +68,7 @@ export default function EmployerStatus({
   page,
 }: Props) {
 
-  const dashboard = page === "dashboard" || page === "analytics";
+  const dashboard = page === "dashboard";
   const [data, setData] = useState<Company | Dashboard | null>(null);
   const [dashboardCompany, setDashboardCompany] = useState<Company | null>(null);
   const [failed, setFailed] = useState(false);
@@ -75,6 +76,7 @@ export default function EmployerStatus({
   const revision = useRef(0);
 
   useEffect(() => {
+    if (page === "analytics") return;
     let disposed = false;
     async function refresh() {
       const current = ++revision.current;
@@ -108,6 +110,7 @@ export default function EmployerStatus({
   const retryButton = (
     <button className="link mt-2" onClick={() => { setFailed(false); setRetry(n => n + 1); }}>Retry</button>
   );
+  if (page === "analytics") return <EmployerAnalytics token={token} />;
   if (failed && (!data || page !== "company/edit")) {
     return (
       <section className="card">
@@ -134,7 +137,6 @@ export default function EmployerStatus({
     );
   }
 
-  if (page === "analytics" && "counts" in data) return <EmployerAnalytics data={data} />;
 
   const status = data.verificationStatus;
   const known = status === "PENDING" || status === "APPROVED" ||
@@ -162,6 +164,7 @@ export default function EmployerStatus({
       </section> : <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex items-center gap-4"><div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700"><Building2 aria-hidden /></div><div><h2 className="text-xl font-bold">{data.companyName}</h2><h3 className={"mt-1 flex items-center gap-1.5 text-sm font-semibold " + current.color}><StatusIcon size={16} aria-hidden />{current.title}</h3></div></div>
         <p className="mt-4 text-sm leading-6 text-slate-600">{current.description}</p>
+        {page === "company" && <Link className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-cyan-700 hover:bg-cyan-50" to="/employer/company/preview"><Eye size={17} aria-hidden="true" />Preview public profile</Link>}
         {(!known || failed) && retryButton}
         {!("counts" in data) && <><div className="mt-5 border-t border-slate-100 pt-5 text-sm wrap-anywhere"><p className="text-slate-500">Work email</p><p className="mt-1 font-medium">{user.email}</p></div><CompanyEditor company={data} token={token} onSaved={value => { revision.current++; setFailed(false); setData(value); }} /></>}
       </section>}

@@ -15,7 +15,7 @@ import LandingExperience from "./LandingExperience";
 import BrandMark from "../components/BrandMark";
 
 type Item = {
-  id: number; title: string; companyName?: string | null; location?: string; workType?: string;
+  id: number; title: string; companyName?: string | null; employerId?: number | null; location?: string; workType?: string;
   description?: string; requirements?: string | null;
   sourceUrl?: string | null; isAutoDeadline?: boolean; deadline?: string; status: string; available: boolean;
 };
@@ -113,12 +113,16 @@ function Badge({ item }: { item: Item }) {
 function CompanyMark({ item }: { item: Item }) {
   return <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 font-bold text-cyan-800">{initials(item.companyName || item.title)}</span>;
 }
+function CompanyName({ item }: { item: Item }) {
+  const name = item.companyName || "External listing";
+  return item.employerId ? <Link to={`/companies/${item.employerId}`} className="relative z-10 hover:text-cyan-700 hover:underline" aria-label={`View company profile: ${name}`}>{name}</Link> : <>{name}</>;
+}
 function Meta({ item }: { item: Item }) {
   return <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">{item.location && <><MapPin size={15} />{item.location}</>}{item.workType && <><span aria-hidden="true">·</span>{workType(item.workType)}</>}</p>;
 }
 function Card({ item, action }: { item: Item; action?: ReactNode }) {
   return <article className={panel + " flex min-w-0 flex-col gap-3 p-4 [overflow-wrap:anywhere]"}>
-    <div className="flex items-start gap-3"><CompanyMark item={item} /><div className="min-w-0 flex-1"><h3 className="font-bold leading-snug text-slate-900"><Link className="hover:text-cyan-700" to={"/internships/" + item.id}>{item.title}</Link></h3><p className="mt-1 text-sm text-slate-600">{item.companyName || "External listing"}</p></div>{action}</div>
+    <div className="flex items-start gap-3"><CompanyMark item={item} /><div className="min-w-0 flex-1"><h3 className="font-bold leading-snug text-slate-900"><Link className="hover:text-cyan-700" to={"/internships/" + item.id}>{item.title}</Link></h3><p className="mt-1 text-sm text-slate-600"><CompanyName item={item} /></p></div>{action}</div>
     <Meta item={item} /><Badge item={item} />
     {item.description && <p className="line-clamp-2 text-sm leading-6 text-slate-600">{item.description}</p>}
     <Link className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:underline" to={"/internships/" + item.id}>View details <ArrowRight size={15} /></Link>
@@ -211,7 +215,7 @@ export function HomeDashboard({ session }: { session: Session }) {
       </div>
       <aside className="ih-home-insights min-w-0 space-y-4 [overflow-wrap:anywhere]">
         <section className={panel + " p-5"}><div className="flex items-center gap-2"><CalendarDays size={19} className="text-cyan-700" /><h2 className="font-bold">Upcoming deadlines</h2></div><p className="mt-1 text-xs text-slate-500">From recent internships</p>
-          {!recent.result ? <p className="mt-4 text-sm text-slate-500">{recent.error ? "Unable to load deadlines." : "Loading…"}</p> : !deadlines.length ? <p className="mt-4 text-sm text-slate-500">No upcoming deadlines.</p> : <ul className="mt-3 divide-y divide-slate-100">{deadlines.map(i => <li key={i.id} className="py-3"><Link className="block text-sm font-semibold hover:text-cyan-700" to={"/internships/" + i.id}>{i.title}</Link><p className="mt-1 text-xs text-slate-500">{i.companyName || "External listing"}</p><p className="mt-1 text-xs font-semibold text-amber-800">{i.isAutoDeadline && "Listing expires: "}{formatDeadline(i.deadline)}</p></li>)}</ul>}
+          {!recent.result ? <p className="mt-4 text-sm text-slate-500">{recent.error ? "Unable to load deadlines." : "Loading…"}</p> : !deadlines.length ? <p className="mt-4 text-sm text-slate-500">No upcoming deadlines.</p> : <ul className="mt-3 divide-y divide-slate-100">{deadlines.map(i => <li key={i.id} className="py-3"><Link className="block text-sm font-semibold hover:text-cyan-700" to={"/internships/" + i.id}>{i.title}</Link><p className="mt-1 text-xs text-slate-500"><CompanyName item={i} /></p><p className="mt-1 text-xs font-semibold text-amber-800">{i.isAutoDeadline && "Listing expires: "}{formatDeadline(i.deadline)}</p></li>)}</ul>}
         </section>
         <section className={panel + " p-5"}><h2 className="font-bold">Explore internships</h2><div className="mt-3 space-y-2">
           {[["Remote opportunities", "workType=REMOTE"], ["Onsite opportunities", "workType=ONSITE"]].map(([label, q]) => <Link key={q} to={"/internships?" + q} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 hover:bg-cyan-50 hover:text-cyan-700">{label}<ChevronRight size={16} className="shrink-0" /></Link>)}
@@ -244,10 +248,11 @@ function DetailContent({ item, session, action, existingApplication }: { item: I
     catch (e) { setNotice((e as Error).message); } finally { setSending(false); }
   }
   return <article className={panel + " min-w-0 p-5 md:p-7"}>
-    <div className="flex items-start justify-between gap-3"><div className="flex gap-3"><CompanyMark item={item} /><div><h2 className="break-words text-xl font-bold leading-tight sm:text-2xl">{item.title}</h2><p className="mt-1 text-sm text-slate-600">{item.companyName || "External listing"}</p></div></div>{action}</div>
+    <div className="flex items-start justify-between gap-3"><div className="flex gap-3"><CompanyMark item={item} /><div><h2 className="break-words text-xl font-bold leading-tight sm:text-2xl">{item.title}</h2><p className="mt-1 text-sm text-slate-600"><CompanyName item={item} /></p></div></div>{action}</div>
     <div className="mt-4 space-y-3"><Meta item={item} /><Badge item={item} /></div>
     <div className="mt-5 flex flex-wrap gap-2">
       <ApplyButton item={item} existingApplication={existingApplication} />
+      {item.employerId && <Link to={`/companies/${item.employerId}`} className={secondary}>View company profile</Link>}
       {session && <button className={secondary} onClick={() => setReport(!report)}>Report listing</button>}
     </div>
     {report && <form onSubmit={submit} className="mt-4 space-y-3"><label className="block text-sm font-semibold">Reason<textarea name="reason" required maxLength={1000} className={field} /></label><button disabled={sending} className={button}>Submit report</button></form>}
@@ -317,7 +322,7 @@ export function Discovery({ session }: Props) {
         {result.total === 0 && <p className="p-6 text-sm text-slate-600">No matching internships. Try changing your filters.</p>}
         <div className="divide-y divide-slate-100">{result.items.map(item => <article key={item.id} className={"internship-result relative border-l-4 p-4 transition " + (selected?.id === item.id ? "border-cyan-700 bg-cyan-50/60" : "border-transparent hover:bg-slate-50")}>
           <div className="flex items-start gap-3">
-            <CompanyMark item={item} /><div className="min-w-0 flex-1"><button aria-controls="internship-preview" aria-pressed={selected?.id === item.id} className="hidden text-left font-bold leading-snug hover:text-cyan-700 after:absolute after:inset-0 after:content-[''] lg:block" onClick={() => setSelectedId(item.id)}>{item.title}</button><Link to={"/internships/" + item.id} className="font-bold leading-snug hover:text-cyan-700 after:absolute after:inset-0 after:content-[''] lg:hidden">{item.title}</Link><p className="mt-1 text-sm text-slate-600">{item.companyName || "External listing"}</p><div className="mt-2"><Meta item={item} /></div></div><div className="relative z-10">{saved.action(item, true)}</div>
+            <CompanyMark item={item} /><div className="min-w-0 flex-1"><button aria-controls="internship-preview" aria-pressed={selected?.id === item.id} className="hidden text-left font-bold leading-snug hover:text-cyan-700 after:absolute after:inset-0 after:content-[''] lg:block" onClick={() => setSelectedId(item.id)}>{item.title}</button><Link to={"/internships/" + item.id} className="font-bold leading-snug hover:text-cyan-700 after:absolute after:inset-0 after:content-[''] lg:hidden">{item.title}</Link><p className="mt-1 text-sm text-slate-600"><CompanyName item={item} /></p><div className="mt-2"><Meta item={item} /></div></div><div className="relative z-10">{saved.action(item, true)}</div>
           </div><div className="mt-3"><Badge item={item} /></div>
           <Link to={"/internships/" + item.id} className="relative z-10 mt-2 inline-flex gap-1 text-xs font-semibold text-cyan-700 lg:hidden">View details <ArrowRight size={14} /></Link>
         </article>)}</div>

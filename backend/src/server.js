@@ -81,6 +81,7 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/employer", employerRoutes);
+app.use("/api/companies", require("./routes/companies.routes"));
 
 app.use("/api/internships", discovery.router);
 app.use("/api/bookmarks", discovery.saved);

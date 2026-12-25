@@ -17,6 +17,7 @@ function handle(operation, status = 200) {
 }
 
 exports.dashboard = handle(req => service.dashboard(req.user.id));
+exports.analytics = handle(req => require("../services/employerAnalytics.service").analytics(req.user.id, req.query));
 exports.create = handle(req => service.create(req.user.id, req.body), 201);
 exports.list = handle(req => service.list(req.user.id, req.query));
 exports.detail = handle(req => service.detail(req.user.id, req.params.id));

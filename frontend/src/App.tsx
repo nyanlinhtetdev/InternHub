@@ -15,6 +15,7 @@ import ApplicationDetailPage from "./applications/ApplicationDetailPage";
 import { useAccountRoutes } from "./account/routes";
 import CareerPreparation from "./career/CareerPreparation";
 import AssistantDemo from "./assistant/AssistantDemo";
+import CompanyProfile from "./pages/CompanyProfile";
 
 function App() {
   const { routes, session, loading } = useAccountRoutes();
@@ -23,7 +24,7 @@ function App() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("internhub-login-theme", dark ? "dark" : "light");
   }, [dark]);
-  const themeButton = <button type="button" className={"global-theme-toggle" + (session?.user.role === "EMPLOYER" ? " employer-theme-toggle" : "")} onClick={() => setDark(!dark)} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
+  const themeButton = <button type="button" className="global-theme-toggle" onClick={() => setDark(!dark)} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
 
   const isUser = session?.user.role === "USER";
   const destination =
@@ -56,7 +57,7 @@ function App() {
   return (
     <BrowserRouter>
       <ThemeContext.Provider value={{ dark, toggle: () => setDark(value => !value) }}>
-      {themeButton}
+      {session?.user.role !== "EMPLOYER" && themeButton}
       <Routes>
         <Route path="/" element={isUser ? <HomeDashboard session={session} /> : session ? restricted : <Landing session={session} />} />
         <Route path="/internships" element={isUser ? <Discovery session={session} /> : restricted} />
@@ -65,6 +66,7 @@ function App() {
         <Route path="/applications" element={isUser ? <MyApplicationsPage session={session} /> : restricted} />
         <Route path="/applications/:id" element={isUser ? <ApplicationDetailPage session={session} /> : restricted} />
         <Route path="/saved" element={isUser ? <Saved session={session} /> : restricted} />
+        <Route path="/companies/:id" element={isUser ? <CompanyProfile session={session} /> : restricted} />
         <Route path="/career-preparation" element={isUser ? <CareerPreparation key={session.user.email} session={session} /> : restricted} />
 
         {routes}

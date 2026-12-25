@@ -275,7 +275,7 @@ export default function EmployerInternships({ token }: { token: string }) {
   return (
     <>
       {route && <Link className="link mb-5 inline-flex items-center gap-2" to={applicantsRoute ? base : base + search}>
-        <ArrowLeft size={17} aria-hidden />Back to My Internships
+        <ArrowLeft size={17} aria-hidden />Back to Internships
       </Link>}
       {applicantsRoute ? (
         <EmployerApplicantsPage key={route} token={token} internshipId={route.split("/")[0]} />

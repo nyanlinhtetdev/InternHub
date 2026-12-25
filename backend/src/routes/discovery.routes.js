@@ -9,7 +9,7 @@ const visibleCompany = {
   OR: [{ employerId: null }, { employer: { is: { verificationStatus: "APPROVED" } } }],
 };
 const active = (now = new Date()) => ({ status: "APPROVED", deadline: { gt: now } });
-const select = { id: true, title: true, companyName: true, location: true, workType: true, description: true, requirements: true, sourceUrl: true, isAutoDeadline: true, deadline: true, status: true };
+const select = { id: true, title: true, companyName: true, employerId: true, location: true, workType: true, description: true, requirements: true, sourceUrl: true, isAutoDeadline: true, deadline: true, status: true };
 function availability(row) {
   const available = row.status === "APPROVED" && row.deadline > new Date();
   return { ...row, available };

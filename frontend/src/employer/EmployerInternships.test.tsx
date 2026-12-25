@@ -43,7 +43,7 @@ test('LIST-01/02: pagination and filters survive a detail visit and reset on sea
   const row = await screen.findByRole('link', { name: 'Developer' })
   await user.click(within(row).getByText('Draft'))
   await screen.findByRole('heading', { name: 'Developer' })
-  await user.click(link('Back to My Internships'))
+  await user.click(link('Back to Internships'))
   await screen.findByText('Page 2 of 2')
   const search = screen.getByRole('searchbox')
   expect(search).toHaveValue('Dev')
@@ -106,7 +106,7 @@ test('direct applicant URL handles forbidden access without disclosing server te
   visit('/12/applicants')
   expect(await screen.findByRole('alert')).toHaveTextContent('Applicant access is restricted')
   expect(screen.queryByText(/private server details|Download CV/)).toBeNull()
-  expect(link('Back to My Internships')).toHaveAttribute('href', base)
+  expect(link('Back to Internships')).toHaveAttribute('href', base)
   expect(link('Company Profile')).toBeInTheDocument()
 })
 
@@ -130,7 +130,7 @@ test('APP-06: direct applicant URL loads applicant management for the internship
   })))
   visit('/12/applicants')
   await screen.findByText('No applicants yet')
-  expect(link('Back to My Internships')).toHaveAttribute('href', base)
+  expect(link('Back to Internships')).toHaveAttribute('href', base)
 })
 
 test('DFT-01: unverified employer saves only a title and cannot submit', async () => {

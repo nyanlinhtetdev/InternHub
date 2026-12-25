@@ -1,5 +1,6 @@
 ﻿import AdminAccess from "./AdminAccess";
 import AdminLayout from "../admin/AdminLayout";
+import CompanyProfile from "../pages/CompanyProfile";
 import AdminDashboard from "../admin/AdminDashboard";
 import AdminEmployers from "../admin/AdminEmployers";
 import AdminInternships from "../admin/AdminInternships";
@@ -437,6 +438,7 @@ export function useAccountRoutes() {
           <EmployerLayout signOut={logout} company={session.user.employerProfile} token={session.token} />
       }>
         <Route index element={<Navigate replace to="dashboard" />} />
+        <Route path="company/preview" element={session && <CompanyProfile session={session} preview />} />
         {session && (["dashboard", "analytics", "company", "company/edit", "settings"] as const).map(page => (
           <Route key={page} path={page} element={
             <EmployerStatus key={page === "dashboard" ? "dashboard" : "profile"} token={session.token} user={session.user} page={page} />

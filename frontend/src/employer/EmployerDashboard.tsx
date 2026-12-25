@@ -1,24 +1,14 @@
 import { badges } from "./internship";
 import { Link } from "react-router-dom";
-import { ArrowRight, BriefcaseBusiness, ChevronRight, Plus, CircleCheck, Clock3, FileText, CircleX, CalendarDays } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, ChevronRight, Plus } from "lucide-react";
 
-const metricIcons = [CircleCheck, Clock3, FileText, CircleX, CalendarDays];
-const metricColors = ["bg-emerald-100 text-emerald-700", "bg-amber-100 text-amber-700", "bg-blue-100 text-blue-700", "bg-violet-100 text-violet-700", "bg-slate-100 text-slate-700"];
-
-const metrics = [
-  ["active", "Active"],
-  ["pending", "Pending review"],
-  ["drafts", "Drafts"],
-  ["closed", "Closed"],
-  ["expired", "Expired"],
-] as const;
 
 export type Dashboard = {
   companyName: string;
   verificationStatus: string;
   canCreateDraft: boolean;
   canSubmit: boolean;
-  counts: Record<typeof metrics[number][0], number>;
+  counts: Record<"active" | "pending" | "drafts" | "closed" | "expired", number>;
   applications?: {
     total: number;
     awaiting: number;
@@ -27,11 +17,6 @@ export type Dashboard = {
   };
   recent: { id: number; title: string; displayStatus: keyof typeof badges; createdAt: string }[];
 };
-
-export function EmployerAnalytics({ data }: { data: Dashboard }) {
-  const maximum = Math.max(1, ...metrics.map(([key]) => data.counts[key]));
-  return <><p className="mb-6 text-sm text-slate-500">Current internship status as of {new Date().toLocaleDateString(undefined, { dateStyle: "long" })}</p><dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{metrics.map(([key, label], index) => { const Icon = metricIcons[index]; return <div key={key} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className={"analytics-status-icon analytics-status-" + key + " mb-4 inline-flex rounded-xl p-3 " + metricColors[index]}><Icon size={20} aria-hidden /></div><dt className="text-sm text-slate-600">{label}</dt><dd className="mt-3 text-3xl font-bold tabular-nums">{data.counts[key]}</dd></div>; })}</dl><section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-bold">Internships by status</h2><p className="mt-1 text-sm text-slate-500">Current totals across all internships</p><div className="mt-6 space-y-4">{metrics.map(([key, label]) => <div key={key} className="grid grid-cols-[7rem_minmax(0,1fr)_2rem] items-center gap-3 text-sm"><span>{label}</span><div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${data.counts[key] / maximum * 100}%` }} /></div><span className="text-right font-semibold">{data.counts[key]}</span></div>)}</div></section></>;
-}
 
 export default function EmployerDashboard({ data }: { data: Dashboard }) {
   return (

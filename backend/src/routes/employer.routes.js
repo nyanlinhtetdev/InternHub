@@ -8,7 +8,9 @@ const applications = require("../controllers/application.controller");
 
 router.use(protect, authorizeRoles("EMPLOYER"));
 router.get("/dashboard", listings.dashboard);
+router.get("/analytics", listings.analytics);
 router.get("/profile", controller.getProfile);
+router.get("/profile/preview", controller.previewProfile);
 router.put("/profile", controller.updateProfile);
 router.post("/profile/resubmit", controller.resubmit);
 

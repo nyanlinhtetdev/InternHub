@@ -39,9 +39,6 @@ html[data-theme="dark"] :is(.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hove
 html[data-theme="dark"] :is(.bg-amber-50, .bg-emerald-50, .bg-red-50, .bg-rose-50) { background-color: #293d41; }
 html[data-theme="dark"] :is(.text-amber-900, .text-amber-800, .text-emerald-800, .text-emerald-700, .text-red-700, .text-red-800, .text-rose-800) { color: #f4d59a; }
 
-/* Keep the employer theme control aligned with the top of the sidebar. */
-.employer-theme-toggle { top: 12px; left: 170px; right: auto; width: 38px; height: 38px; box-shadow: none; }
-@media (min-width: 768px) { .employer-theme-toggle { left: 174px; right: auto; } }
 
 
 html[data-theme="dark"] .analytics-status-active { background-color: #123e39; color: #6ee7b7; }
@@ -78,3 +75,4 @@ html[data-theme="dark"] .nav-theme-toggle:hover { background: #274250; }
 html[data-theme="dark"] .internship-result.bg-cyan-50\/60 { background-color: #1c3b4b; }
 html[data-theme="dark"] .internship-result:hover { background-color: #203a4a; }
 html[data-theme="dark"] .internship-result.bg-cyan-50\/60:hover { background-color: #1c3b4b; }
+html[data-theme="dark"] .company-profile-verified { background-color: #163f35; color: #92e3c5; }

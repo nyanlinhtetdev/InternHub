@@ -4,6 +4,20 @@
 
 ## Development tracker
 
+### Company profiles for job seekers
+
+- Signed-in USER accounts can open `/companies/:id` from an internship's company name or its View company profile action. The corresponding API is GET `/api/companies/:id?page=1`.
+- Employers can use Company Profile → Preview public profile at `/employer/company/preview`. The owner-only GET `/api/employer/profile/preview` derives the company from the session, uses the same public-field projection and listing rules, and clearly marks unapproved profiles as private previews rather than publishing them.
+- Only approved companies with active employer accounts are visible. The response projects company name, address, website and verification status, plus paginated approved internships with future deadlines. It excludes registration numbers, account/contact data, audit records, analytics and applicants. Curated listings without an employer account have no company-profile link.
+- The current schema has no public company logo or introduction fields; the page uses company initials and existing company details. No migration is required.
+
+### Analytics update
+
+- GET `/api/employer/analytics?days=30&internshipId=<owned-id>` requires an employer session. `days` accepts 7 or 30; omitting the internship returns all owned listings. Other employers' listings return 404.
+- Reports cover submission dates from the first day's midnight in Asia/Yangon through the response snapshot. Daily buckets include zero-application days. Summary and table show current application statuses for that submission period, not historical status transitions.
+- Application metrics include owned APPROVED/CLOSED listings and require current company approval, matching applicant access. Unapproved companies can see their inventory with unavailable application metrics. Active listings, listing statuses and deadlines are current snapshots.
+- The analytics page includes date and internship filters, application totals, daily trends, status distribution, listing performance, applicant links and CSV export. No view or conversion data is fabricated. CSV contains listing aggregates rather than applicant identities. No schema migration is needed.
+
 **Phase 11 integrated.** Approved employers can review applicants by internship and access submitted CVs.
 
 | Order | Development task | Status |

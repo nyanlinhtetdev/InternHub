@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
   BriefcaseBusiness, Building2, LayoutDashboard,
-  LogOut, Menu, Settings, X, CircleCheck, ChartNoAxesColumnIncreasing,
+  LogOut, Menu, Settings, X, CircleCheck, ChartNoAxesColumnIncreasing, Moon, Sun,
 } from "lucide-react";
 import { request } from "../account/api";
 import BrandMark from "../components/BrandMark";
+import { ThemeContext } from "../theme";
 
 const sections = [
   { path: "dashboard", label: "Overview", icon: LayoutDashboard },
@@ -59,6 +60,7 @@ function Navigation({ signOut, current, company }: { signOut: () => void; curren
 }
 
 export default function EmployerLayout({ signOut, company, token }: { signOut: () => void; company?: { companyName: string; verificationStatus: string } | null; token: string }) {
+  const { dark, toggle: toggleTheme } = useContext(ThemeContext);
   const [profile, setProfile] = useState(company);
   useEffect(() => {
     let active = true;
@@ -75,11 +77,18 @@ export default function EmployerLayout({ signOut, company, token }: { signOut: (
   return (
     <div className="employer-portal min-h-dvh bg-slate-50 [&_a:hover]:no-underline md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
       <Navigation key={pathname} current={current?.path ?? ""} signOut={signOut} company={profile} />
+      <div className="min-w-0">
+      <header aria-label="Employer header" className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-3 sm:px-10">
+        <span className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900"><BrandMark />InternHub</span>
+        <button type="button" className="nav-theme-toggle" onClick={toggleTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}>
+          {dark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+        </button>
+      </header>
       <main className="mx-auto w-full min-w-0 max-w-7xl px-5 py-8 sm:p-10">
-        {path !== "dashboard" && <p className="text-xs font-bold uppercase tracking-widest text-indigo-700">Employer portal</p>}
         {path !== "dashboard" && <h1 className="mt-2 mb-7 text-3xl font-bold tracking-tight">{current?.label}</h1>}
         <Outlet />
       </main>
+      </div>
     </div>
   );
 }
