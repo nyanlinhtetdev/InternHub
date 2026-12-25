@@ -126,3 +126,4 @@ test("CO-06/10: only admin deactivation pauses discovery and bookmarks", async (
   await get(detail).expect(200);
   assert.equal((await get("/api/bookmarks")).body.items[0].available, true);
 });
+
