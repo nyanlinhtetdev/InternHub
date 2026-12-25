@@ -132,7 +132,7 @@ jobs:
           node --test tests/applications/integration.test.js
           npm run test:employer
           npm run test:person1
-          node --test test/password.test.js
+          node --test test/password.test.js test/prisma-config.test.js
 
       - name: Run admin, report and discovery tests
         working-directory: backend

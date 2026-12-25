@@ -4,6 +4,16 @@
 import "dotenv/config";
 import { defineConfig, env } from "prisma/config";
 
+const databaseUrl = env("DATABASE_URL");
+const direct = new URL(databaseUrl);
+// Prisma Migrate holds a session-level lock. Neon transaction pooling cannot
+// guarantee that the same session is used throughout the migration.
+const pooledNeon = /^ep-[a-z0-9-]+-pooler\..+\.neon\.tech$/i.test(direct.hostname);
+if (pooledNeon) {
+  direct.hostname = direct.hostname.replace(/-pooler\./i, ".");
+  direct.searchParams.delete("pgbouncer");
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -11,6 +21,7 @@ export default defineConfig({
   },
   engine: "classic",
   datasource: {
-    url: env("DATABASE_URL"),
+    url: databaseUrl,
+    directUrl: pooledNeon ? direct.href : databaseUrl,
   },
 });
