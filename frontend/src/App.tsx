@@ -76,7 +76,14 @@ function App() {
           element={<Navigate to="/" replace />}
         />
       </Routes>
-      {(!session || isUser) && <AssistantDemo key={session?.user.id ?? session?.user.email ?? "guest"} session={session} />}
+      {(!session || isUser) && (
+        <Routes>
+          <Route path="/login" element={null} />
+          <Route path="/employer/login" element={null} />
+          <Route path="/verify-email" element={null} />
+          <Route path="*" element={<AssistantDemo key={session?.user.id ?? session?.user.email ?? "guest"} session={session} />} />
+        </Routes>
+      )}
       </ThemeContext.Provider>
     </BrowserRouter>
   );

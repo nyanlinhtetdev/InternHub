@@ -18,7 +18,7 @@ it("offers application help without comparison or multiple-role selection", asyn
   await user.click(screen.getByRole("button", { name: "I have no experience" }));
   expect(screen.getByText(/coursework, personal projects, volunteering/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "What should I prepare?" }));
-  expect(screen.getByText(/Before applying for Frontend Developer Intern/)).toBeInTheDocument();
+  expect(screen.getByText(/Before applying for an internship:/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Open my profile →" })).toHaveAttribute("href", "/profile");
 });
 
@@ -47,12 +47,14 @@ it("loads saved internships only when opened and answers using the selected save
   const request = vi.spyOn(api, "request").mockResolvedValue({ items: [
     { id: 12, title: "Design Intern", description: "Create accessible layouts.", requirements: "A small design portfolio.", available: true },
     { id: 13, title: "Education Intern", description: "Help prepare lesson materials.", available: false },
+    { id: 14, title: "Seeded demo role", companyName: "Demo only - InternHub", description: "Fictitious listing for local testing only.", available: true },
   ] });
   render(<MemoryRouter><AssistantDemo session={session} /></MemoryRouter>);
   expect(request).not.toHaveBeenCalled();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Chat with InternHub" }));
   await screen.findByRole("option", { name: "Design Intern" });
+  expect(screen.queryByRole("option", { name: /Seeded demo role/ })).not.toBeInTheDocument();
   expect(screen.queryByText("Viewing internship")).not.toBeInTheDocument();
   expect(request).toHaveBeenCalledWith("/bookmarks", "GET", undefined, session.token);
   await user.click(screen.getByRole("button", { name: "Explain this role" }));
@@ -73,7 +75,7 @@ it("handles empty bookmarks and retries a failed request", async () => {
   await user.click(screen.getByRole("button", { name: "Chat with InternHub" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load saved internships");
   await user.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText(/No saved internships yet/)).toBeInTheDocument();
+  expect(await screen.findByText(/No saved internships available to discuss/)).toBeInTheDocument();
   expect(request).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "What should I prepare?" }));
   expect(screen.getByText(/Before applying for an internship:/)).toHaveTextContent("Update your profile and check your PDF CV.");
