@@ -65,10 +65,34 @@ test('NAV-01: a pending employer reaches the dashboard after session restoration
   expect(screen.getByRole('status')).toHaveTextContent('Loading your account')
   await screen.findByText('Under review')
   await at('/employer/dashboard')
+  expect(screen.queryByRole('heading', { name: /quick actions|company profile/i })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /submit for review/i })).not.toBeInTheDocument()
 })
 
 const guest = () => HttpResponse.json({ success: false }, { status: 401 })
+
+test('a competing restore retries with the shared browser cookie', async () => {
+  employer()
+  server.use(http.post(restore, () => HttpResponse.json(
+    { success: false, code: 'SESSION_ROTATED' }, { status: 409 }
+  ), { once: true }))
+  visit('/')
+  await screen.findByText('Under review')
+  await at('/employer/dashboard')
+})
+
+test.each([
+  ['Find internships', 'Full name', 'Company name'],
+  ['Hire interns', 'Company name', 'Full name'],
+])('%s opens only the selected signup form', async (choice, field, excluded) => {
+  server.use(http.post(restore, guest))
+  visit('/register')
+  await userEvent.click(await screen.findByText(choice))
+  expect(await screen.findByLabelText(field)).toBeVisible()
+  expect(screen.queryByLabelText(excluded)).not.toBeInTheDocument()
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+})
+
 function employer() {
   server.use(
     http.post(restore, () => session()),

@@ -17,7 +17,11 @@ The shared foundation includes registration, login, JWT authentication, role che
 | Employer verification | New employers start as PENDING. They may sign in. The posting API must enforce APPROVED status. |
 | Other MVP work | Discovery, bookmarking, applications, employer tools and moderation are separate team modules. Confirm their status with the owners below. |
 
-The browser holds its access token in memory and restores valid sessions using the session cookie. Students and employers can request a single-use password reset link when `BREVO_API_KEY`, `PASSWORD_RESET_FROM` and the trusted `FRONTEND_URL` are configured. Resetting the password revokes existing sessions.
+The browser holds its access token in memory. Each successful `POST /api/auth/restore` replaces the HttpOnly session cookie and extends the database and cookie expiration to seven days from renewal, capped at 30 days from login. Ordinary API requests do not extend the session.
+
+Tabs coordinate restores with Web Locks when available. Reusing a spent cookie within 10 seconds returns `409 SESSION_ROTATED` without credentials so the browser can retry with the new cookie. Later reuse revokes that login session. The database retains spent token hashes until the session row is deleted.
+
+Students and employers can request a single-use password reset link when `BREVO_API_KEY`, `PASSWORD_RESET_FROM` and the trusted `FRONTEND_URL` are configured. Resetting the password revokes existing sessions.
 
 ## Project layout
 
@@ -25,6 +29,7 @@ The browser holds its access token in memory and restores valid sessions using t
 | --- | --- |
 | `frontend/` | React, TypeScript, Vite and Tailwind CSS |
 | `frontend/src/account/` | Account forms, routes, API client and profile screens |
+| `frontend/src/employer/` | Employer dashboard, company profile and internship management |
 | `backend/` | Node.js, Express and CommonJS modules |
 | `backend/src/` | Controllers, services, middleware, routes and server entry point |
 | `backend/prisma/` | PostgreSQL schema and committed SQL migrations |

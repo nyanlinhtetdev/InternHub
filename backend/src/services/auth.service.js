@@ -5,6 +5,13 @@ const jwt = require("jsonwebtoken");
 const { needsEmailVerification } =
   require("./emailVerification.service");
 
+const DAY = 24 * 60 * 60 * 1000;
+const IDLE_LIMIT = 7 * DAY;
+const ABSOLUTE_LIMIT = 30 * DAY;
+const CONCURRENT_RESTORE_MS = 10_000;
+const newToken = () => crypto.randomBytes(32).toString("hex");
+const hashToken = value => crypto.createHash("sha256").update(value).digest("hex");
+
 // Register User or Employer
 const registerUser = async ({
   name,
@@ -101,19 +108,10 @@ const loginUser = async ({ email, password }) => {
   // Generate secure session credentials
   const sessionId = crypto.randomUUID();
 
-  const sessionToken = crypto
-    .randomBytes(32)
-    .toString("hex");
-
-  const tokenHash = crypto
-    .createHash("sha256")
-    .update(sessionToken)
-    .digest("hex");
-
-  // Session validity: 7 days
-  const expiresAt = new Date(
-    Date.now() + 7 * 24 * 60 * 60 * 1000
-  );
+  const sessionToken = newToken();
+  const tokenHash = hashToken(sessionToken);
+  const createdAt = new Date();
+  const expiresAt = new Date(createdAt.getTime() + IDLE_LIMIT);
 
   // Generate JWT access token
   const token = jwt.sign(
@@ -135,6 +133,7 @@ const loginUser = async ({ email, password }) => {
       id: sessionId,
       userId: user.id,
       tokenHash,
+      createdAt,
       expiresAt,
     },
   });
@@ -188,26 +187,12 @@ const restoreSession = async (sessionToken) => {
     return null;
   }
 
-  // Hash the session token before database lookup
-  const tokenHash = crypto
-    .createHash("sha256")
-    .update(sessionToken)
-    .digest("hex");
-
-  // Retrieve the active session
+  const tokenHash = hashToken(sessionToken);
   const session = await prisma.session.findFirst({
-    where: {
-      tokenHash,
-      revokedAt: null,
-      expiresAt: {
-        gt: new Date(),
-      },
-    },
-
+    where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
     select: {
       id: true,
-      expiresAt: true,
-
+      createdAt: true,
       user: {
         select: {
           id: true,
@@ -228,16 +213,23 @@ const restoreSession = async (sessionToken) => {
     },
   });
 
-  // Reject invalid or inactive sessions
+  if (!session) return handleUsedToken(tokenHash);
   if (
-    !session ||
     !session.user.isActive ||
     needsEmailVerification(session.user)
   ) {
     return null;
   }
 
-  // Issue a new access token
+  const now = new Date();
+  const expiresAt = new Date(Math.min(
+    now.getTime() + IDLE_LIMIT,
+    session.createdAt.getTime() + ABSOLUTE_LIMIT
+  ));
+  if (expiresAt <= now) return null;
+  const replacement = newToken();
+
+  // Sign before committing so a signing error cannot strand the browser.
   const token = jwt.sign(
     {
       userId: session.user.id,
@@ -247,13 +239,31 @@ const restoreSession = async (sessionToken) => {
     process.env.JWT_SECRET,
     {
       algorithm: "HS256",
+      jwtid: crypto.randomUUID(),
       expiresIn: process.env.JWT_EXPIRES_IN || "1h",
     }
   );
 
+  // Only one request can consume this hash. Record it in the same commit.
+  const rotated = await prisma.$transaction(async tx => {
+    const result = await tx.session.updateMany({
+      where: {
+        id: session.id, tokenHash, revokedAt: null, expiresAt: { gt: new Date() },
+      },
+      data: { tokenHash: hashToken(replacement), expiresAt },
+    });
+    if (!result.count) return false;
+    await tx.sessionRotation.create({
+      data: { sessionId: session.id, tokenHash, rotatedAt: new Date() },
+    });
+    return true;
+  });
+  if (!rotated) return handleUsedToken(tokenHash);
+
   return {
     token,
-
+    sessionToken: replacement,
+    expiresAt,
     user: {
       id: session.user.id,
       name: session.user.name,
@@ -263,6 +273,23 @@ const restoreSession = async (sessionToken) => {
     },
   };
 };
+
+async function handleUsedToken(tokenHash) {
+  const used = await prisma.sessionRotation.findUnique({ where: { tokenHash } });
+  if (!used) return null;
+
+  // A second tab may still be awaiting the first response's Set-Cookie.
+  // Never issue credentials for a consumed token, even during this window.
+  const now = new Date();
+  if (now.getTime() - used.rotatedAt.getTime() < CONCURRENT_RESTORE_MS) {
+    return { concurrent: true };
+  }
+  await prisma.session.updateMany({
+    where: { id: used.sessionId, revokedAt: null, expiresAt: { gt: now } },
+    data: { revokedAt: now },
+  });
+  return null;
+}
 
 module.exports = {
   registerUser,

@@ -4,7 +4,7 @@ import {
   BriefcaseBusiness, Building2, LayoutDashboard,
   LogOut, Menu, Settings, X, CircleCheck, ChartNoAxesColumnIncreasing,
 } from "lucide-react";
-import { request } from "./api";
+import { request } from "../account/api";
 import BrandMark from "../components/BrandMark";
 
 const sections = [

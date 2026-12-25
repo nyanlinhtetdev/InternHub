@@ -6,9 +6,6 @@
     font-family: "Segoe UI", Arial, sans-serif;
     text-align: left;
   }
-  .ih-account button {
-    cursor: pointer;
-  }
   .ih-account :focus-visible {
     outline: 3px solid #22d3ee;
     outline-offset: 3px;

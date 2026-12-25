@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Building2,
-  UserRound,
   Eye,
   EyeOff,
   KeyRound,
@@ -247,83 +246,45 @@ export default function AccountForm({
           onSubmit={submit}
           className="space-y-5 text-left text-sm font-semibold text-slate-700"
         >
-          {signup && (
-            <fieldset>
-              <legend className="sr-only">Account type</legend>
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-                {["User", "Employer"].map((role) => {
-                  const Badge = role === "User" ? UserRound : Building2;
-                  return (
-                    <label key={role} className="cursor-pointer">
-                      <input
-                        className="peer sr-only"
-                        type="radio"
-                        name="role"
-                        checked={kind === role}
-                        value={role}
-                        onChange={() => {
-                          go(
-                            role === "Employer"
-                              ? "/register/organization"
-                              : "/register/job-seeker"
-                          );
-                          setError("");
-                        }}
-                      />
-                      <span className="flex items-center justify-center gap-2 rounded-lg py-3 text-slate-600 peer-checked:bg-white peer-checked:text-cyan-700 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-700">
-                        <Badge size={17} />
-                        {role}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+          {signup && kind === "Employer" && (
+            <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
+              <legend className="text-cyan-700">
+                Company details
+              </legend>
+              <p className="font-normal">
+                You can post internships once your company is verified.
+              </p>
+              <label className="block">
+                Company name
+                <input
+                  className="field bg-white"
+                  name="company"
+                  required
+                  pattern=".*\S.*"
+                />
+              </label>
+              <label className="block">
+                Website or social profile
+                <input
+                  name="website"
+                  className="field bg-white"
+                  type="url"
+                  placeholder="https://"
+                  required
+                />
+              </label>
+              <label className="block">
+                Company address
+                <input className="field bg-white" name="address" required />
+              </label>
+              <label className="block">
+                Company registration number (optional)
+                <input
+                  className="field bg-white"
+                  name="registration"
+                />
+              </label>
             </fieldset>
-          )}
-          {signup && (
-            <>
-              {" "}
-              {kind === "Employer" && (
-                <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
-                  <legend className="text-cyan-700">
-                    Company details
-                  </legend>
-                  <p className="font-normal">
-                    You can post internships once your company is verified.
-                  </p>
-                  <label className="block">
-                    Company name
-                    <input
-                      className="field bg-white"
-                      name="company"
-                      required
-                      pattern=".*\S.*"
-                    />
-                  </label>
-                  <label className="block">
-                    Website or social profile
-                    <input
-                      name="website"
-                      className="field bg-white"
-                      type="url"
-                      placeholder="https://"
-                      required
-                    />
-                  </label>
-                  <label className="block">
-                    Company address
-                    <input className="field bg-white" name="address" required />
-                  </label>
-                  <label className="block">
-                    Company registration number (optional)
-                    <input
-                      className="field bg-white"
-                      name="registration"
-                    />
-                  </label>
-                </fieldset>
-              )}
-            </>
           )}
           {signup && (
             <label className="block">

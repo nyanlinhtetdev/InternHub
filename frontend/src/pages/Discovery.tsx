@@ -190,8 +190,7 @@ export function HomeDashboard({ session }: { session: Session }) {
     <div className="ih-home-grid">
         <section className="ih-home-hero relative min-w-0 overflow-hidden rounded-2xl border border-teal-100 bg-teal-50 p-6 sm:p-8">
           <div className="relative z-10 max-w-xl">
-            <p className="inline-flex rounded-full bg-teal-100 px-3 py-1 text-xs font-bold tracking-wide text-teal-800">YOUR INTERNHUB</p>
-            <p className="mt-5 text-sm font-medium text-teal-800 [overflow-wrap:anywhere]">Welcome back, {session.user.name.split(" ")[0]}</p>
+            <p className="text-sm font-medium text-teal-800 [overflow-wrap:anywhere]">Welcome back, {session.user.name.split(" ")[0]}</p>
             <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-3xl">Ready for your next step?</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600">Keep track of your applications and discover new opportunities.</p>
             <div className="mt-6 flex flex-wrap gap-3">

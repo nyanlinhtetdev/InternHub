@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test, vi } from 'vitest'
 import { server, apiUrl } from '../test/server'
-import { logoutUser, restoreSession, type Session } from './api'
+import { logoutUser, restoreSession, type Session } from '../account/api'
 import CompanyEditor from './CompanyEditor'
 
 const company = {

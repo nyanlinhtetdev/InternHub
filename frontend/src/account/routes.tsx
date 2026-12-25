@@ -15,9 +15,9 @@ import ForgotPassword from "./ForgotPassword";
 import ResetPassword from "./ResetPassword";
 import VerifyEmail from "./VerifyEmail";
 import Profile from "./Profile";
-import EmployerInternships from "./EmployerInternships";
-import EmployerLayout from "./EmployerLayout";
-import EmployerStatus from "./EmployerStatus";
+import EmployerInternships from "../employer/EmployerInternships";
+import EmployerLayout from "../employer/EmployerLayout";
+import EmployerStatus from "../employer/EmployerStatus";
 
 
 import Layout from "./AccountLayout";

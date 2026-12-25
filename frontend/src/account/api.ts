@@ -97,8 +97,20 @@ async function read<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-async function loadCookie() {
+async function rotateCookie() {
+  // Without Web Locks, allow a concurrent response to install the new cookie.
+  for (const delay of [100, 300, 900]) {
+    const response = await send("/auth/restore", "POST");
+    if (response.status !== 409) return read<Session>(response);
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
   return read<Session>(await send("/auth/restore", "POST"));
+}
+
+function loadCookie() {
+  return navigator.locks
+    ? navigator.locks.request("internhub-session-restore", rotateCookie)
+    : rotateCookie();
 }
 
 export function restoreSession(): Promise<Session | null> {

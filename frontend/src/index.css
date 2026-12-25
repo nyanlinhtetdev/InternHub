@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@layer base {
+  button:enabled,
+  input:is([type="button"], [type="submit"], [type="reset"]):enabled,
+  [role="button"]:not([aria-disabled="true"]):not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 body {
   margin: 0;
   font-family: Arial, sans-serif;

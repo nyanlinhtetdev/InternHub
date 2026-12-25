@@ -2,7 +2,7 @@ import { formatDeadline } from "../deadline";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, MapPin, Plus, Search } from "lucide-react";
-import { ApiError, request } from "./api";
+import { ApiError, request } from "../account/api";
 import { badges, base, secondary, type Listing, type Result } from "./internship";
 import InternshipEditor from "./InternshipEditor";
 import EmployerApplicantsPage from "../applications/EmployerApplicantsPage";

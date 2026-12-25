@@ -1,6 +1,6 @@
 import { useMatch, useNavigate } from "react-router-dom";
 import { useState, type FormEvent } from "react";
-import { request } from "./api";
+import { request } from "../account/api";
 
 export type Company = {
   companyName: string;

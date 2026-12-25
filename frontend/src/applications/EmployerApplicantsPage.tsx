@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, request } from "../account/api";
-import { badges, secondary } from "../account/internship";
+import { badges, secondary } from "../employer/internship";
 import { formatDeadline } from "../deadline";
 import CvPreview from "../components/CvPreview";
 import StatusBadge from "./StatusBadge";

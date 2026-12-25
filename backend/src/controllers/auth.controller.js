@@ -343,14 +343,25 @@ const restoreSession = async (req, res) => {
       sessionToken
     );
 
+    // A delayed failure must never overwrite another tab's rotated cookie.
     if (!result) {
-      res.clearCookie(SESSION_COOKIE_NAME, sessionCookieOptions);
-
       return res.status(401).json({
         success: false,
         message: "Your session has expired. Please sign in again.",
       });
     }
+    if (result.concurrent) {
+      return res.status(409).json({
+        success: false,
+        code: "SESSION_ROTATED",
+        message: "Another request renewed this session. Please retry.",
+      });
+    }
+
+    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, {
+      ...sessionCookieOptions,
+      expires: result.expiresAt,
+    });
 
     // Return the new access token and account details
     return res.status(200).json({

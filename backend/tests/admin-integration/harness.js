@@ -102,7 +102,7 @@ async function register(ctx, role, verificationStatus = "PENDING", companyName) 
     });
   }
 
-  const { body } = await request(app)
+  const { body, headers } = await request(app)
     .post("/api/auth/login")
     .send({ email, password })
     .expect(200);
@@ -111,6 +111,7 @@ async function register(ctx, role, verificationStatus = "PENDING", companyName) 
     id: user.id,
     role,
     token: body.token,
+    sessionCookie: headers["set-cookie"][0].split(";")[0],
     employerId: user.employerProfile?.id ?? null,
     companyName: user.employerProfile?.companyName ?? null,
     email,

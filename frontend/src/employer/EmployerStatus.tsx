@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import { useEffect, useRef, useState } from "react";
-import { request, type Session } from "./api";
+import { request, type Session } from "../account/api";
 import EmployerDashboard, { EmployerAnalytics, type Dashboard } from "./EmployerDashboard";
 import CompanyEditor, { type Company } from "./CompanyEditor";
 
@@ -146,7 +146,6 @@ export default function EmployerStatus({
   return (
     <>
       {dashboard && <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-3xl font-bold tracking-tight">Welcome, {data.companyName}</h2><p className="mt-2 text-slate-600">Manage your company profile and internships.</p></div>{"counts" in data && data.canCreateDraft && <Link className="primary" to="/employer/internships/create">{canSubmit ? "Post an internship" : "Create draft"}</Link>}</div>}
-      <div className={dashboard ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_290px]" : ""}>
       <div>
       {dashboard ? <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div aria-hidden className="h-28 bg-gradient-to-br from-sky-200 via-blue-200 to-indigo-400 sm:h-36" />
@@ -167,8 +166,6 @@ export default function EmployerStatus({
         {!("counts" in data) && <><div className="mt-5 border-t border-slate-100 pt-5 text-sm wrap-anywhere"><p className="text-slate-500">Work email</p><p className="mt-1 font-medium">{user.email}</p></div><CompanyEditor company={data} token={token} onSaved={value => { revision.current++; setFailed(false); setData(value); }} /></>}
       </section>}
       {"counts" in data && <EmployerDashboard data={data} />}
-      </div>
-      {dashboard && <aside className="space-y-5"><section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-lg font-bold">Company profile</h2><p className="mt-3 text-sm leading-6 text-slate-600">Keep your company information up to date so internship seekers can learn about your business.</p><Link className="mt-5 inline-flex rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800" to="/employer/company/edit">Edit company profile</Link></section><section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-lg font-bold">Quick actions</h2><div className="mt-4 divide-y divide-slate-100"><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/internships">Manage internships <ChevronRight size={18} /></Link><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/company">View company profile <ChevronRight size={18} /></Link><Link className="flex items-center justify-between py-4 font-semibold text-indigo-700" to="/employer/settings">Account settings <ChevronRight size={18} /></Link></div></section></aside>}
       </div>
     </>
   );

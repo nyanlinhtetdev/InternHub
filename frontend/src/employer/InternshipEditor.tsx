@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, request } from "./api";
+import { ApiError, request } from "../account/api";
 import { base, secondary, type Detail, type Result } from "./internship";
 
 import { deadlineInput, parseDeadline } from "../deadline";

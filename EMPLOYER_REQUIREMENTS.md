@@ -25,9 +25,9 @@ GitHub Actions can be introduced now that the first test suite is working. CI se
 
 ### Phase 10 handoff
 
-- [x] [My Internships](frontend/src/account/EmployerInternships.tsx) supports filtered list and detail URLs, pagination and confirmed state changes. The [editor](frontend/src/account/InternshipEditor.tsx) uses local deadlines, saves incomplete drafts and reuses the saved ID on submission retry. Stale saves preserve input until explicit reload.
+- [x] [My Internships](frontend/src/employer/EmployerInternships.tsx) supports filtered list and detail URLs, pagination and confirmed state changes. The [editor](frontend/src/employer/InternshipEditor.tsx) uses local deadlines, saves incomplete drafts and reuses the saved ID on submission retry. Stale saves preserve input until explicit reload.
 - [x] All 30 frontend tests and 69 backend tests passed locally, along with frontend lint and production build. Headless Chrome checked desktop and mobile views, conflict handling, Myanmar time conversion and submission retry using mocked API responses.
-- [x] APP-06 is covered by [listing tests](frontend/src/account/EmployerInternships.test.tsx). Eligible listings link to the authorized application API. Employer views use submitted snapshots.
+- [x] APP-06 is covered by [listing tests](frontend/src/employer/EmployerInternships.test.tsx). Eligible listings link to the authorized application API. Employer views use submitted snapshots.
 - [x] Phase 11 integrates the application records, employer dashboard counts, applicant management and private CV access. Discovery closure checks and admin review remain tracked separately.
 
 ### Phase 9 handoff
@@ -38,13 +38,13 @@ GitHub Actions can be introduced now that the first test suite is working. CI se
 
 ### Phase 8 handoff
 
-- [x] [Employer layout](frontend/src/account/EmployerLayout.tsx) and [routing tests](frontend/src/account/EmployerRoutes.test.tsx) cover the employer entry points, role guards, keyboard navigation, nested session restoration, token renewal, settings, password change and logout. All 12 frontend tests, lint and the production build passed.
+- [x] [Employer layout](frontend/src/employer/EmployerLayout.tsx) and [routing tests](frontend/src/employer/EmployerRoutes.test.tsx) cover the employer entry points, role guards, keyboard navigation, nested session restoration, token renewal, settings, password change and logout. All 12 frontend tests, lint and the production build passed.
 - [x] Phase 9 dashboard and dedicated company edit route implemented and browser checked.
 - [x] Phase 10 replaced the internship placeholder with list, create, detail and edit pages.
 
 ### Phase 7 handoff
 
-- [x] Vitest runs React Testing Library and user-event in jsdom. The two [company editor tests](frontend/src/account/CompanyEditor.test.tsx) cover cancellation and retry after a failed authenticated save. Frontend lint and production build passed.
+- [x] Vitest runs React Testing Library and user-event in jsdom. The two [company editor tests](frontend/src/employer/CompanyEditor.test.tsx) cover cancellation and retry after a failed authenticated save. Frontend lint and production build passed.
 - [x] Use [server and apiUrl](frontend/src/test/server.ts) with MSW handlers registered via server.use() before rendering. Tests target https://internhub.test/api. Unmocked HTTP requests fail the test. [Setup](frontend/src/test/setup.ts) cleans up rendered components, resets handlers and restores the root URL after each test.
 - [x] NAV-01 now passes in jsdom. Browser cookies still require end-to-end verification.
 
