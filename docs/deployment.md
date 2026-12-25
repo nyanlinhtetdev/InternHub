@@ -30,6 +30,8 @@ Run commands from the repository root unless indicated otherwise.
 
 ### Recovery
 
+- If Render reports Prisma `P1002` while acquiring the advisory lock, check that no other migration is running. For Neon, keep the pooled `DATABASE_URL` on Render. The Prisma CLI configuration derives the direct endpoint for migrations. Confirm the migration log shows a host without `-pooler`. If the timeout persists, inspect the lock holder in Neon before retrying. Keep advisory locking enabled.
+
 - A failed publish or approval check leaves production unchanged. For an uncertain Render timeout, inspect the requested deployment ID before retrying. A failed backend check prevents frontend deployment.
 - After a partial deployment or failed smoke test, inspect both providers. Use Vercel Instant Rollback to restore the previous frontend and Render Rollback to restore a compatible previous backend as needed. Use the prior IDs from the job summary or provider history. Recheck the live site, login, API and database readiness.
 - Hosting rollbacks do not reverse Prisma migrations. If the old API cannot use the new schema, stop and review a corrective migration or database recovery plan. Never reset the live database. Merge the corrected commit through CI before deploying again.
